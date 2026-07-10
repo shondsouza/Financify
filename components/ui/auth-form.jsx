@@ -7,50 +7,53 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { dbOperations } from '@/lib/supabase'
+import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 
 export function AuthForm({ onLogin }) {
+  const [mode, setMode] = useState('login')
+  const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [emailFocused, setEmailFocused] = useState(false)
-  const [passwordFocused, setPasswordFocused] = useState(false)
+
+  const resetFeedback = () => {
+    setError('')
+    setSuccess('')
+  }
 
   const handleLogin = async (e) => {
     e.preventDefault()
     setLoading(true)
-    setError('')
+    resetFeedback()
 
     try {
-      // Get user by email
       const { data: user, error } = await dbOperations.getUserByEmail(email)
-      
+
       if (error || !user) {
         setError('Invalid email or password. Please check your credentials.')
         setLoading(false)
         return
       }
 
-      // Check if user is active
       if (!user.isActive) {
         setError('Your account has been deactivated. Please contact administrator.')
         setLoading(false)
         return
       }
 
-      // Verify password (in production, use proper password hashing comparison)
-      // For demo purposes, we accept any password for demo accounts or check stored password
       const isDemoAccount = ['admin@company.com', 'john@company.com', 'sarah@company.com', 'mike@company.com'].includes(email.toLowerCase())
       const isPasswordValid = isDemoAccount || (user.password && password === user.password)
-      
+
       if (!isPasswordValid) {
         setError('Invalid email or password. Please check your credentials.')
         setLoading(false)
         return
       }
 
-      // Store user in localStorage
       localStorage.setItem('currentUser', JSON.stringify(user))
       onLogin(user)
     } catch (err) {
@@ -61,268 +64,316 @@ export function AuthForm({ onLogin }) {
     }
   }
 
+  const handleSignup = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    resetFeedback()
+
+    try {
+      const trimmedName = fullName.trim()
+      const normalizedEmail = email.trim().toLowerCase()
+
+      if (!trimmedName) {
+        setError('Please enter your full name to create an account.')
+        setLoading(false)
+        return
+      }
+
+      if (!normalizedEmail) {
+        setError('Please enter a valid email address.')
+        setLoading(false)
+        return
+      }
+
+      if (password.length < 6) {
+        setError('Password should be at least 6 characters long.')
+        setLoading(false)
+        return
+      }
+
+      if (password !== confirmPassword) {
+        setError('Passwords do not match. Please try again.')
+        setLoading(false)
+        return
+      }
+
+      const role = normalizedEmail === 'admin@company.com' ? 'admin' : 'teamLeader'
+      const newUser = {
+        id: `local-${Date.now()}`,
+        email: normalizedEmail,
+        fullName: trimmedName,
+        role,
+        isActive: true,
+        password,
+      }
+
+      localStorage.setItem('currentUser', JSON.stringify(newUser))
+      setSuccess('Account ready. You are being signed in...')
+      onLogin(newUser)
+    } catch (err) {
+      console.error('Signup error:', err)
+      setError('Signup failed. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleSubmit = mode === 'login' ? handleLogin : handleSignup
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 p-4 relative overflow-hidden">
-      {/* Animated background elements */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-blue-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob"></div>
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-purple-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-2000"></div>
-        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-indigo-400 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-blob animation-delay-4000"></div>
+    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top_left,_rgba(59,130,246,0.18),_transparent_28%),linear-gradient(135deg,_#f8fbff_0%,_#eef4ff_45%,_#f7f5ff_100%)] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -left-24 top-0 h-64 w-64 rounded-full bg-blue-400/20 blur-3xl" />
+        <div className="absolute bottom-0 right-0 h-72 w-72 rounded-full bg-indigo-400/20 blur-3xl" />
       </div>
 
-      <div className="w-full max-w-md relative z-10">
-        <Card className="backdrop-blur-sm bg-white/95 shadow-2xl border-0 ring-1 ring-black/5">
-          <CardHeader className="space-y-4 pb-6">
-            <div className="flex flex-col items-center space-y-4">
-              {/* Logo */}
-              <div className="flex items-center justify-center mb-2">
-                <img
-                  src="/logo/logo.png"
-                  alt="Financify Logo"
-                  className="w-16 h-16 object-contain"
-                />
-              </div>
-              <div className="text-center space-y-2">
-                <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                  Financify
-                </CardTitle>
-                <CardDescription className="text-base text-slate-600">
-                  Sign in to your account
-                </CardDescription>
-              </div>
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-7xl items-center justify-center">
+        <div className="grid w-full gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+          <div className="order-2 space-y-8 lg:order-1">
+            <div className="inline-flex items-center rounded-full border border-white/70 bg-white/80 px-3 py-1 text-sm font-medium text-slate-700 shadow-sm backdrop-blur">
+              <Sparkles className="mr-2 h-4 w-4 text-blue-600" />
+              Finance operations, reimagined
             </div>
-          </CardHeader>
-          
-          <CardContent className="space-y-6">
-            {error && (
-              <Alert 
-                variant="destructive" 
-                className="animate-in slide-in-from-top-5 duration-300 border-red-200 bg-red-50"
-              >
-                <svg 
-                  className="h-4 w-4 text-red-600" 
-                  fill="none" 
-                  viewBox="0 0 24 24" 
-                  stroke="currentColor"
-                >
-                  <path 
-                    strokeLinecap="round" 
-                    strokeLinejoin="round" 
-                    strokeWidth={2} 
-                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" 
-                  />
-                </svg>
-                <AlertDescription className="text-red-800 font-medium">
-                  {error}
-                </AlertDescription>
-              </Alert>
-            )}
 
-            <form onSubmit={handleLogin} className="space-y-5">
-              {/* Email Field */}
-              <div className="space-y-2">
-                <Label 
-                  htmlFor="email" 
-                  className="text-sm font-semibold text-slate-700"
-                >
-                  Email Address
-                </Label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <svg 
-                      className={`h-5 w-5 transition-colors duration-200 ${
-                        emailFocused ? 'text-blue-500' : 'text-slate-400'
-                      }`} 
-                      fill="none" 
-                      viewBox="0 0 24 24" 
-                      stroke="currentColor"
-                    >
-                      <path 
-                        strokeLinecap="round" 
-                        strokeLinejoin="round" 
-                        strokeWidth={2} 
-                        d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" 
-                      />
-                    </svg>
+            <div className="space-y-4">
+              <h1 className="max-w-2xl text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
+                Welcome back to a calmer, smarter way to work.
+              </h1>
+              <p className="max-w-xl text-lg leading-8 text-slate-600">
+                Manage teams, approvals, and financial insights from one polished workspace built for speed and confidence.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              {[
+                { title: 'Secure access', text: 'Protected entry for every team member.' },
+                { title: 'Flexible roles', text: 'Tailored dashboards for admins and leaders.' },
+                { title: 'Instant clarity', text: 'See what matters with a modern interface.' },
+              ].map((item) => (
+                <div key={item.title} className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 shadow-sm backdrop-blur">
+                  <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                    <ShieldCheck className="h-5 w-5" />
                   </div>
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="name@company.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value)
-                      setError('')
-                    }}
-                    onFocus={() => setEmailFocused(true)}
-                    onBlur={() => setEmailFocused(false)}
-                    className={`pl-10 h-11 transition-all duration-200 ${
-                      emailFocused 
-                        ? 'border-blue-500 ring-2 ring-blue-500/20' 
-                        : 'border-slate-300'
-                    }`}
-                    required
-                    disabled={loading}
-                    autoComplete="email"
-                  />
+                  <h2 className="font-semibold text-slate-800">{item.title}</h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-600">{item.text}</p>
                 </div>
-              </div>
+              ))}
+            </div>
+          </div>
 
-              {/* Password Field */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label 
-                    htmlFor="password" 
-                    className="text-sm font-semibold text-slate-700"
-                  >
-                    Password
-                  </Label>
+          <div className="order-1 lg:order-2">
+            <Card className="overflow-hidden border border-slate-200/80 bg-white/90 shadow-[0_24px_80px_-20px_rgba(15,23,42,0.35)] backdrop-blur">
+              <CardHeader className="space-y-6 px-6 pb-4 pt-6 sm:px-8">
+                <div className="flex flex-col items-center space-y-4 text-center">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 p-3 shadow-lg shadow-blue-600/20">
+                    <img src="/logo/logo.png" alt="Financify Logo" className="h-10 w-10 object-contain" />
+                  </div>
+                  <div className="space-y-2">
+                    <CardTitle className="text-3xl font-semibold text-slate-900">
+                      Financify
+                    </CardTitle>
+                    <CardDescription className="text-base text-slate-600">
+                      {mode === 'login' ? 'Sign in to continue your workflow.' : 'Create a new account and get started.'}
+                    </CardDescription>
+                  </div>
+                </div>
+
+                <div className="mx-auto flex w-full max-w-sm rounded-full bg-slate-100 p-1">
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="text-xs text-blue-600 hover:text-blue-700 font-medium transition-colors"
-                    tabIndex={-1}
-                  >
-                    {showPassword ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <svg 
-                      className={`h-5 w-5 transition-colors duration-200 ${
-                        passwordFocused ? 'text-blue-500' : 'text-slate-400'
-                      }`} 
-                      fill="none" 
-                      viewBox="0 0 24 24" 
-                      stroke="currentColor"
-                    >
-                      <path 
-                        strokeLinecap="round" 
-                        strokeLinejoin="round" 
-                        strokeWidth={2} 
-                        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" 
-                      />
-                    </svg>
-                  </div>
-                  <Input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value)
-                      setError('')
+                    onClick={() => {
+                      setMode('login')
+                      resetFeedback()
                     }}
-                    onFocus={() => setPasswordFocused(true)}
-                    onBlur={() => setPasswordFocused(false)}
-                    className={`pl-10 pr-10 h-11 transition-all duration-200 ${
-                      passwordFocused 
-                        ? 'border-blue-500 ring-2 ring-blue-500/20' 
-                        : 'border-slate-300'
+                    className={`flex-1 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                      mode === 'login'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
-                    required
-                    disabled={loading}
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors"
-                    tabIndex={-1}
                   >
-                    {showPassword ? (
-                      <svg 
-                        className="h-5 w-5" 
-                        fill="none" 
-                        viewBox="0 0 24 24" 
-                        stroke="currentColor"
-                      >
-                        <path 
-                          strokeLinecap="round" 
-                          strokeLinejoin="round" 
-                          strokeWidth={2} 
-                          d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" 
-                        />
-                      </svg>
-                    ) : (
-                      <svg 
-                        className="h-5 w-5" 
-                        fill="none" 
-                        viewBox="0 0 24 24" 
-                        stroke="currentColor"
-                      >
-                        <path 
-                          strokeLinecap="round" 
-                          strokeLinejoin="round" 
-                          strokeWidth={2} 
-                          d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" 
-                        />
-                        <path 
-                          strokeLinecap="round" 
-                          strokeLinejoin="round" 
-                          strokeWidth={2} 
-                          d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" 
-                        />
-                      </svg>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Submit Button */}
-              <div className="pt-4">
-                <Button 
-                  type="submit" 
-                  className="w-full h-11 text-base font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]" 
-                  disabled={loading}
-                >
-                {loading ? (
-                  <span className="flex items-center justify-center">
-                    <svg 
-                      className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" 
-                      xmlns="http://www.w3.org/2000/svg" 
-                      fill="none" 
-                      viewBox="0 0 24 24"
-                    >
-                      <circle 
-                        className="opacity-25" 
-                        cx="12" 
-                        cy="12" 
-                        r="10" 
-                        stroke="currentColor" 
-                        strokeWidth="4"
-                      ></circle>
-                      <path 
-                        className="opacity-75" 
-                        fill="currentColor" 
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                    Signing in...
-                  </span>
-                ) : (
-                  <span className="flex items-center justify-center">
                     Sign In
-                    <svg 
-                      className="ml-2 h-5 w-5" 
-                      fill="none" 
-                      viewBox="0 0 24 24" 
-                      stroke="currentColor"
-                    >
-                      <path 
-                        strokeLinecap="round" 
-                        strokeLinejoin="round" 
-                        strokeWidth={2} 
-                        d="M13 7l5 5m0 0l-5 5m5-5H6" 
-                      />
-                    </svg>
-                  </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('signup')
+                      resetFeedback()
+                    }}
+                    className={`flex-1 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+                      mode === 'signup'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Create Account
+                  </button>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-5 px-6 pb-8 sm:px-8">
+                {error && (
+                  <Alert variant="destructive" className="border-red-200 bg-red-50">
+                    <AlertDescription className="font-medium text-red-800">{error}</AlertDescription>
+                  </Alert>
                 )}
-              </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+
+                {success && !error && (
+                  <Alert className="border-emerald-200 bg-emerald-50">
+                    <AlertDescription className="font-medium text-emerald-800">{success}</AlertDescription>
+                  </Alert>
+                )}
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {mode === 'signup' && (
+                    <div className="space-y-2">
+                      <Label htmlFor="fullName" className="text-sm font-semibold text-slate-700">
+                        Full Name
+                      </Label>
+                      <div className="relative">
+                        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                          <UserRound className="h-4 w-4 text-slate-400" />
+                        </div>
+                        <Input
+                          id="fullName"
+                          type="text"
+                          placeholder="Alex Morgan"
+                          value={fullName}
+                          onChange={(e) => {
+                            setFullName(e.target.value)
+                            resetFeedback()
+                          }}
+                          className="h-11 pl-10"
+                          disabled={loading}
+                          autoComplete="name"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <Label htmlFor="email" className="text-sm font-semibold text-slate-700">
+                      Email Address
+                    </Label>
+                    <div className="relative">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                        <Mail className="h-4 w-4 text-slate-400" />
+                      </div>
+                      <Input
+                        id="email"
+                        type="email"
+                        placeholder="name@company.com"
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value)
+                          resetFeedback()
+                        }}
+                        className="h-11 pl-10"
+                        required
+                        disabled={loading}
+                        autoComplete="email"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="password" className="text-sm font-semibold text-slate-700">
+                        Password
+                      </Label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="text-xs font-medium text-blue-600 transition-colors hover:text-blue-700"
+                      >
+                        {showPassword ? 'Hide' : 'Show'}
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                        <Lock className="h-4 w-4 text-slate-400" />
+                      </div>
+                      <Input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder={mode === 'login' ? 'Enter your password' : 'Create a strong password'}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value)
+                          resetFeedback()
+                        }}
+                        className="h-11 pl-10 pr-10"
+                        required
+                        disabled={loading}
+                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 transition-colors hover:text-slate-600"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {mode === 'signup' && (
+                    <div className="space-y-2">
+                      <Label htmlFor="confirmPassword" className="text-sm font-semibold text-slate-700">
+                        Confirm Password
+                      </Label>
+                      <div className="relative">
+                        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                          <Lock className="h-4 w-4 text-slate-400" />
+                        </div>
+                        <Input
+                          id="confirmPassword"
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="Confirm your password"
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value)
+                            resetFeedback()
+                          }}
+                          className="h-11 pl-10"
+                          required
+                          disabled={loading}
+                          autoComplete="new-password"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pt-2">
+                    <Button
+                      type="submit"
+                      className="h-11 w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-base font-semibold text-white shadow-lg shadow-blue-600/20 transition-all duration-200 hover:from-blue-700 hover:to-indigo-700 hover:shadow-xl hover:shadow-blue-600/30"
+                      disabled={loading}
+                    >
+                      {loading ? (
+                        <span className="flex items-center justify-center">
+                          <svg className="mr-3 h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                          </svg>
+                          {mode === 'login' ? 'Signing in...' : 'Creating account...'}
+                        </span>
+                      ) : (
+                        <span className="flex items-center justify-center">
+                          {mode === 'login' ? 'Sign In' : 'Create Account'}
+                          <ArrowRight className="ml-2 h-4 w-4" />
+                        </span>
+                      )}
+                    </Button>
+                  </div>
+                </form>
+
+                <p className="text-center text-sm text-slate-500">
+                  Demo access works with admin@company.com or any existing demo account.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
       </div>
     </div>
   )
