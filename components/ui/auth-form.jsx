@@ -11,7 +11,6 @@ import {
   Loader2,
   Lock,
   Mail,
-  UserRound,
 } from 'lucide-react'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -43,11 +42,9 @@ function FieldError({ id, message }) {
 }
 
 export function AuthForm({ onLogin }) {
-  const [mode, setMode] = useState('login')
-  const [formData, setFormData] = useState({ fullName: '', email: '', password: '', confirmPassword: '' })
+  const [formData, setFormData] = useState({ email: '', password: '' })
   const [fieldErrors, setFieldErrors] = useState({})
   const [rememberMe, setRememberMe] = useState(false)
-  const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showForgotHint, setShowForgotHint] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -68,16 +65,6 @@ export function AuthForm({ onLogin }) {
     setFormSuccess('')
   }
 
-  const switchMode = (nextMode) => {
-    if (nextMode === mode) return
-    setMode(nextMode)
-    setFieldErrors({})
-    resetFeedback()
-    setShowForgotHint(false)
-    setAgreedToTerms(false)
-    setFormData((prev) => ({ ...prev, password: '', confirmPassword: '', fullName: '' }))
-  }
-
   const handleChange = (field) => (e) => {
     const value = e.target.value
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -87,18 +74,12 @@ export function AuthForm({ onLogin }) {
 
   const validateField = (field, value) => {
     switch (field) {
-      case 'fullName':
-        return value.trim() ? '' : 'Please enter your full name'
       case 'email':
         if (!value.trim()) return 'Email is required'
         return EMAIL_REGEX.test(value.trim()) ? '' : 'Enter a valid email address'
       case 'password':
         if (!value) return 'Password is required'
-        if (mode === 'signup' && value.length < 6) return 'Must be at least 6 characters'
         return ''
-      case 'confirmPassword':
-        if (!value) return 'Please confirm your password'
-        return value === formData.password ? '' : 'Passwords do not match'
       default:
         return ''
     }
@@ -109,19 +90,8 @@ export function AuthForm({ onLogin }) {
   }
 
   const isFormValid = useMemo(() => {
-    if (mode === 'login') {
-      return EMAIL_REGEX.test(formData.email.trim()) && formData.password.length > 0
-    }
-    return (
-      formData.fullName.trim().length > 0 &&
-      EMAIL_REGEX.test(formData.email.trim()) &&
-      formData.password.length >= 6 &&
-      formData.password === formData.confirmPassword &&
-      agreedToTerms
-    )
-  }, [mode, formData, agreedToTerms])
-
-  const passwordStrength = useMemo(() => getPasswordStrength(formData.password), [formData.password])
+    return EMAIL_REGEX.test(formData.email.trim()) && formData.password.length > 0
+  }, [formData.email, formData.password])
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -173,55 +143,7 @@ export function AuthForm({ onLogin }) {
     }
   }
 
-  const handleSignup = async (e) => {
-    e.preventDefault()
-
-    const trimmedName = formData.fullName.trim()
-    const normalizedEmail = formData.email.trim().toLowerCase()
-
-    const errors = {
-      fullName: validateField('fullName', trimmedName),
-      email: validateField('email', normalizedEmail),
-      password: validateField('password', formData.password),
-      confirmPassword: validateField('confirmPassword', formData.confirmPassword),
-    }
-
-    if (Object.values(errors).some(Boolean)) {
-      setFieldErrors(errors)
-      return
-    }
-
-    if (!agreedToTerms) {
-      setFormError('Please agree to the Terms of Service to continue.')
-      return
-    }
-
-    setLoading(true)
-    resetFeedback()
-
-    try {
-      const role = normalizedEmail === 'admin@company.com' ? 'admin' : 'teamLeader'
-      const newUser = {
-        id: `local-${Date.now()}`,
-        email: normalizedEmail,
-        fullName: trimmedName,
-        role,
-        isActive: true,
-        password: formData.password,
-      }
-
-      window.localStorage.setItem('currentUser', JSON.stringify(newUser))
-      setFormSuccess('Account ready. You are being signed in…')
-      onLogin(newUser)
-    } catch (err) {
-      console.error('Signup error:', err)
-      setFormError('Signup failed. Please try again.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleSubmit = mode === 'login' ? handleLogin : handleSignup
+  const handleSubmit = handleLogin
   const inputBase =
     'w-full pl-11 pr-4 py-3 bg-white border border-[#c3c6d6] rounded-lg outline-none transition-all text-[15px] text-[#041b3c] placeholder:text-[#737685] focus:ring-2 focus:ring-[#003d9b]/10 focus:border-[#003d9b]'
 
@@ -285,12 +207,12 @@ export function AuthForm({ onLogin }) {
 
         <div className="w-full max-w-md space-y-6">
           <div className="space-y-1 text-center md:text-left">
-            <h2 className="text-3xl font-semibold text-[#041b3c] tracking-tight">
-              {mode === 'login' ? 'Sign In' : 'Create Account'}
-            </h2>
-            <p className="text-[15px] text-[#434654]">
-              {mode === 'login' ? 'Enter your workspace credentials to continue.' : 'Get started with your workspace in a minute.'}
-            </p>
+            <h2 className="text-3xl font-semibold text-[#041b3c] tracking-tight">Sign In</h2>
+            <p className="text-[15px] text-[#434654]">Use the email and password provided by your admin to continue.</p>
+          </div>
+
+          <div className="rounded-lg border border-[#d4e0f8] bg-[#eef4ff] px-3 py-2 text-center md:text-left">
+            <p className="text-sm font-semibold text-[#003d9b]">Team Leader Login</p>
           </div>
 
           {formError && (
@@ -308,41 +230,16 @@ export function AuthForm({ onLogin }) {
           )}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-5">
-            {mode === 'signup' && (
-              <div className="space-y-1.5">
-                <label htmlFor="fullName" className="block px-1 text-sm font-medium text-[#434654]">
-                  Full Name
-                </label>
-                <div className="relative">
-                  <UserRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#737685]" />
-                  <input
-                    id="fullName"
-                    type="text"
-                    placeholder="Alex Morgan"
-                    value={formData.fullName}
-                    onChange={handleChange('fullName')}
-                    onBlur={handleBlur('fullName')}
-                    className={`${inputBase} ${fieldErrors.fullName ? 'border-[#ba1a1a] focus:ring-red-100 focus:border-[#ba1a1a]' : ''}`}
-                    disabled={loading}
-                    autoComplete="name"
-                    aria-invalid={Boolean(fieldErrors.fullName)}
-                    aria-describedby="fullName-error"
-                  />
-                </div>
-                <FieldError id="fullName-error" message={fieldErrors.fullName} />
-              </div>
-            )}
-
             <div className="space-y-1.5">
               <label htmlFor="email" className="block px-1 text-sm font-medium text-[#434654]">
-                Work Email
+                Admin-provided email
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#737685]" />
                 <input
                   id="email"
                   type="email"
-                  placeholder="name@organization.com"
+                  placeholder="email provided by admin"
                   value={formData.email}
                   onChange={handleChange('email')}
                   onBlur={handleBlur('email')}
@@ -360,30 +257,28 @@ export function AuthForm({ onLogin }) {
             <div className="space-y-1.5">
               <div className="flex justify-between items-center px-1">
                 <label htmlFor="password" className="text-sm font-medium text-[#434654]">
-                  Password
+                  Admin-provided password
                 </label>
-                {mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotHint((prev) => !prev)}
-                    className="text-sm font-medium text-[#003d9b] hover:underline transition-all"
-                  >
-                    Forgot password?
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowForgotHint((prev) => !prev)}
+                  className="text-sm font-medium text-[#003d9b] hover:underline transition-all"
+                >
+                  Forgot password?
+                </button>
               </div>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#737685]" />
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder={mode === 'login' ? '••••••••' : 'Create a strong password'}
+                  placeholder="password provided by admin"
                   value={formData.password}
                   onChange={handleChange('password')}
                   onBlur={handleBlur('password')}
                   className={`${inputBase} pr-11 ${fieldErrors.password ? 'border-[#ba1a1a] focus:ring-red-100 focus:border-[#ba1a1a]' : ''}`}
                   disabled={loading}
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  autoComplete="current-password"
                   aria-invalid={Boolean(fieldErrors.password)}
                   aria-describedby="password-error"
                 />
@@ -398,86 +293,22 @@ export function AuthForm({ onLogin }) {
               </div>
               <FieldError id="password-error" message={fieldErrors.password} />
 
-              {mode === 'login' && showForgotHint && (
+              {showForgotHint && (
                 <p className="rounded-lg bg-[#d4e0f8]/60 px-3 py-2 text-xs text-[#003d9b] animate-in fade-in slide-in-from-top-1 duration-200">
                   Contact your workspace administrator to reset your password.
                 </p>
               )}
-
-              {mode === 'signup' && formData.password && (
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex gap-1">
-                    {[0, 1, 2].map((i) => (
-                      <div
-                        key={i}
-                        className={`h-1.5 flex-1 rounded-full transition-colors duration-200 ${
-                          i < passwordStrength.bars ? passwordStrength.barColor : 'bg-[#c3c6d6]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-xs font-medium text-[#434654]">
-                    Password strength: <span className={passwordStrength.textColor}>{passwordStrength.label}</span>
-                  </p>
-                </div>
-              )}
             </div>
 
-            {mode === 'signup' && (
-              <div className="space-y-1.5">
-                <label htmlFor="confirmPassword" className="block px-1 text-sm font-medium text-[#434654]">
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#737685]" />
-                  <input
-                    id="confirmPassword"
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="Confirm your password"
-                    value={formData.confirmPassword}
-                    onChange={handleChange('confirmPassword')}
-                    onBlur={handleBlur('confirmPassword')}
-                    className={`${inputBase} ${fieldErrors.confirmPassword ? 'border-[#ba1a1a] focus:ring-red-100 focus:border-[#ba1a1a]' : ''}`}
-                    disabled={loading}
-                    autoComplete="new-password"
-                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
-                    aria-describedby="confirmPassword-error"
-                  />
-                </div>
-                <FieldError id="confirmPassword-error" message={fieldErrors.confirmPassword} />
-              </div>
-            )}
-
-            {mode === 'login' ? (
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 rounded border-[#c3c6d6] text-[#003d9b] focus:ring-[#003d9b]"
-                />
-                <span className="text-sm text-[#434654]">Keep me signed in on this device</span>
-              </label>
-            ) : (
-              <label className="flex items-start gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={agreedToTerms}
-                  onChange={(e) => setAgreedToTerms(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-[#c3c6d6] text-[#003d9b] focus:ring-[#003d9b]"
-                />
-                <span className="text-sm text-[#434654]">
-                  I agree to the{' '}
-                  <a href="#" className="font-medium text-[#003d9b] hover:underline">
-                    Terms of Service
-                  </a>{' '}
-                  and{' '}
-                  <a href="#" className="font-medium text-[#003d9b] hover:underline">
-                    Privacy Policy
-                  </a>
-                </span>
-              </label>
-            )}
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded border-[#c3c6d6] text-[#003d9b] focus:ring-[#003d9b]"
+              />
+              <span className="text-sm text-[#434654]">Keep me signed in on this device</span>
+            </label>
 
             <button
               type="submit"
@@ -487,11 +318,11 @@ export function AuthForm({ onLogin }) {
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  {mode === 'login' ? 'Signing in…' : 'Creating account…'}
+                  Signing in…
                 </>
               ) : (
                 <>
-                  {mode === 'login' ? 'Login to Dashboard' : 'Create Account'}
+                  Login to Dashboard
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
@@ -499,31 +330,7 @@ export function AuthForm({ onLogin }) {
           </form>
 
           <div className="pt-5 text-center border-t border-[#c3c6d6]/40">
-            <p className="text-[15px] text-[#434654]">
-              {mode === 'login' ? (
-                <>
-                  New to Financify?{' '}
-                  <button
-                    type="button"
-                    onClick={() => switchMode('signup')}
-                    className="font-semibold text-[#003d9b] hover:underline transition-all"
-                  >
-                    Create Account
-                  </button>
-                </>
-              ) : (
-                <>
-                  Already have an account?{' '}
-                  <button
-                    type="button"
-                    onClick={() => switchMode('login')}
-                    className="font-semibold text-[#003d9b] hover:underline transition-all"
-                  >
-                    Sign In
-                  </button>
-                </>
-              )}
-            </p>
+            <p className="text-[15px] text-[#434654]">Need help signing in? Contact your administrator for the correct credentials.</p>
           </div>
         </div>
 
