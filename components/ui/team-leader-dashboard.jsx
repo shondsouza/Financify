@@ -866,7 +866,7 @@ export default function TeamLeaderDashboard({ user: propUser, onLogout, workspac
   return (
     <div className="relative min-h-screen">
       {/* Notification Banner */}
-      {activeTab !== 'settings' && <NotificationBanner events={events} />}
+      {!['settings', 'chat', 'calendar'].includes(activeTab) && <NotificationBanner events={events} onView={() => setActiveTab('calendar')} />}
 
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (

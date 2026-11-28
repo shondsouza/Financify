@@ -54,6 +54,7 @@ import { DateChip, EmptyState as KitEmpty, FieldBox, IconTile, InfoChip, Segment
 import { applyTheme, useTheme } from './theme-toggle'
 import { LeaveBusinessCard } from './business-access'
 import { BillingPage, PlanProvider, ProBadge, usePlan } from './billing'
+import { BILLING_ENABLED } from '@/lib/plans'
 import { cleanPlanError, isPlanLimitError } from '@/lib/plans'
 import { Crown } from 'lucide-react'
 const PlanConsumer = ({ children }) => children(usePlan())
@@ -171,6 +172,8 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
   const [activeTab, setActiveTab] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab')) || 'overview')
   const unreadChats = useUnreadChatCount(user?.id)
   useUnreadTitle(unreadChats)
+  // Billing is switched off: an old ?tab=billing link goes to the dashboard instead of a blank page.
+  useEffect(() => { if (!BILLING_ENABLED && activeTab === 'billing') setActiveTab('overview') }, [activeTab])
   // Keep the open tab in the URL (?tab=chat) so a refresh stays on the same screen.
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -836,7 +839,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
     <PlanProvider onOpenBilling={() => setActiveTab('billing')}>
     <div className="relative min-h-screen">
       {/* Notification Banner - Hide when on settings tab */}
-      {activeTab !== 'settings' && <NotificationBanner events={events} />}
+      {!['settings', 'chat', 'calendar'].includes(activeTab) && <NotificationBanner events={events} onView={() => setActiveTab('calendar')} />}
 
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
@@ -1311,9 +1314,11 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
                 <TimeManagementDashboard />
               </TabsContent>
 
-              <TabsContent value="billing" className="mt-0">
-                <BillingPage />
-              </TabsContent>
+              {BILLING_ENABLED && (
+                <TabsContent value="billing" className="mt-0">
+                  <BillingPage />
+                </TabsContent>
+              )}
 
               <TabsContent value="settings" className="mt-0">
   <SettingsLayout
@@ -1498,7 +1503,7 @@ function SidebarContent({ user, setSidebarOpen, activeTab, setActiveTab, onRepor
         { id: 'user-management', label: 'Team', icon: Users },
         { id: 'chat', label: 'Chat', icon: MessageSquare, count: unreadChats },
         { id: 'integrations', label: 'Integrations', icon: Plug },
-        { id: 'billing', label: 'Billing', icon: Crown },
+        ...(BILLING_ENABLED ? [{ id: 'billing', label: 'Billing', icon: Crown }] : []),
         { id: 'settings', label: 'Settings', icon: Settings },
       ],
     },

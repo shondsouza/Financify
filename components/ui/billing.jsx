@@ -9,7 +9,7 @@ import { AlertTriangle, CalendarClock, Crown, Lock, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { fetchBilling } from '@/lib/billingClient'
-import { planById } from '@/lib/plans'
+import { BILLING_ENABLED, planById } from '@/lib/plans'
 import { SectionCard } from './tl-kit'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +25,7 @@ export function PlanProvider({ children, onOpenBilling, canManage = true }) {
   const [upsell, setUpsell] = useState(null) // feature name for the upgrade dialog
 
   const refresh = useCallback(async () => {
+    if (!BILLING_ENABLED) { setLoading(false); return } // free for everyone: nothing to load
     try {
       setBilling(await fetchBilling())
     } catch (e) {
@@ -36,8 +37,8 @@ export function PlanProvider({ children, onOpenBilling, canManage = true }) {
   }, [])
   useEffect(() => { refresh() }, [refresh])
 
-  const plan = billing?.effective_plan || 'pro'
-  const isPro = plan !== 'free'
+  const plan = BILLING_ENABLED ? (billing?.effective_plan || 'pro') : 'business'
+  const isPro = !BILLING_ENABLED || plan !== 'free'
   const openBilling = useCallback(() => { setUpsell(null); onOpenBilling?.() }, [onOpenBilling])
   const requirePro = useCallback((fn, feature) => (isPro ? fn?.() : setUpsell(feature || 'This feature')), [isPro])
 

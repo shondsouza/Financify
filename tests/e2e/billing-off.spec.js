@@ -1,0 +1,17 @@
+// Financify is free for now: admins see no Billing tab, no Pro badges and no upgrade prompts.
+import { expect, test } from '@playwright/test'
+import { loginAsAdmin, sidebar } from './helpers.js'
+
+test('admin sees no Billing tab, Pro badges or upgrade prompts', async ({ page }) => {
+  await loginAsAdmin(page)
+  await expect(sidebar(page).getByRole('button', { name: 'Billing', exact: true })).toHaveCount(0)
+  await expect(sidebar(page)).not.toContainText(/Unlock with Pro/)
+  for (const tab of ['overview', 'assignments', 'user-management', 'settings']) {
+    await page.goto(`/?tab=${tab}`)
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('main')).not.toContainText(/Financify Pro|See plans|Upgrade in Billing|Pro feature/)
+  }
+  // an old billing link goes to the dashboard instead of a blank page
+  await page.goto('/?tab=billing')
+  await expect(page).not.toHaveURL(/tab=billing/, { timeout: 15_000 })
+})
