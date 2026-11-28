@@ -53,11 +53,6 @@ import useUnreadChatCount, { useUnreadTitle } from '../../features/chat/simple/u
 import { DateChip, EmptyState as KitEmpty, FieldBox, IconTile, InfoChip, Segmented, SectionCard, SettingRow, StatTile, StatusPill } from './tl-kit'
 import { applyTheme, useTheme } from './theme-toggle'
 import { LeaveBusinessCard } from './business-access'
-import { BillingPage, PlanProvider, ProBadge, usePlan } from './billing'
-import { BILLING_ENABLED } from '@/lib/plans'
-import { cleanPlanError, isPlanLimitError } from '@/lib/plans'
-import { Crown } from 'lucide-react'
-const PlanConsumer = ({ children }) => children(usePlan())
 import { CalendarClock, Check, CircleDollarSign, Type } from 'lucide-react'
 import { GlassStat, GlassIcon, GlassTooltip, PageTitle, EmptyState, Tile3D, ACCENTS, GREEN_SCALE, inr, inrCompact } from './glass'
 
@@ -172,8 +167,8 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
   const [activeTab, setActiveTab] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab')) || 'overview')
   const unreadChats = useUnreadChatCount(user?.id)
   useUnreadTitle(unreadChats)
-  // Billing is switched off: an old ?tab=billing link goes to the dashboard instead of a blank page.
-  useEffect(() => { if (!BILLING_ENABLED && activeTab === 'billing') setActiveTab('overview') }, [activeTab])
+  // Billing was removed: an old ?tab=billing link goes to the dashboard instead of a blank page.
+  useEffect(() => { if (activeTab === 'billing') setActiveTab('overview') }, [activeTab])
   // Keep the open tab in the URL (?tab=chat) so a refresh stays on the same screen.
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -518,7 +513,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
       console.log('Create event result:', { data, error })
       if (error) {
         console.error('Failed to create event:', error)
-        setFormErrors({ _form: isPlanLimitError(error.message) ? cleanPlanError(error.message) : (error.message || 'Could not create the event. Please try again.'), _plan: isPlanLimitError(error.message) })
+        setFormErrors({ _form: error.message || 'Could not create the event. Please try again.' })
       } else {
         const updatedEvents = [data, ...events]
         setEvents(updatedEvents)
@@ -727,7 +722,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
       }
       toast({ title: 'Wage rules saved', duration: 3000 })
     } catch (e) {
-      toast({ title: 'Could not save wage rules', description: isPlanLimitError(e.message) ? cleanPlanError(e.message) : 'Please try again.', variant: 'destructive', duration: 5000 })
+      toast({ title: 'Could not save wage rules', description: 'Please try again.', variant: 'destructive', duration: 5000 })
     } finally {
       setSavingWage(false)
     }
@@ -791,7 +786,6 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
     chat: { title: 'Chat', subtitle: 'Talk to your team leaders' },
     integrations: { title: 'Integrations', subtitle: 'Calendars, alerts, payments and exports' },
     settings: { title: 'Settings', subtitle: 'Profile, preferences and wage rules' },
-    billing: { title: 'Billing', subtitle: 'Your plan, usage and payments' },
   }
 
   const handleMonthlyReport = async () => {
@@ -836,7 +830,6 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
   const chartTick = { fontSize: 12, fill: 'hsl(var(--muted-foreground))' }
 
   return (
-    <PlanProvider onOpenBilling={() => setActiveTab('billing')}>
     <div className="relative min-h-screen">
       {/* Notification Banner - Hide when on settings tab */}
       {!['settings', 'chat', 'calendar'].includes(activeTab) && <NotificationBanner events={events} onView={() => setActiveTab('calendar')} />}
@@ -1314,11 +1307,6 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
                 <TimeManagementDashboard />
               </TabsContent>
 
-              {BILLING_ENABLED && (
-                <TabsContent value="billing" className="mt-0">
-                  <BillingPage />
-                </TabsContent>
-              )}
 
               <TabsContent value="settings" className="mt-0">
   <SettingsLayout
@@ -1418,16 +1406,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
 ] },
 { label: 'Business', items: [
 { id: 'wages', label: 'Wage rules', description: 'Base pay, shift length, overtime', icon: IndianRupee, tile: 'bg-amber-500', content: (
-<PlanConsumer>{({ isPro, openBilling }) => (
 <SectionCard description="Applied to new and updated assignments. Existing records keep their stored values until updated.">
-                  {!isPro && (
-                    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-sm">
-                      <ProBadge />
-                      <p className="flex-1 text-amber-900 dark:text-amber-200">Free uses the standard rules (₹350 for 7 hours + ₹50 per overtime hour). Custom wage rules are part of Pro.</p>
-                      <Button size="sm" variant="outline" onClick={openBilling}>See plans</Button>
-                    </div>
-                  )}
-                  <fieldset disabled={!isPro} className="disabled:opacity-60">
                   <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveWageSettings() }}>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                       <FieldBox id="basePay" label="Base pay (₹ per shift)" icon={IndianRupee} type="number" inputMode="decimal" min="0" step="0.01" required
@@ -1444,9 +1423,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
                       </Button>
                     </div>
                   </form>
-                  </fieldset>
                 </SectionCard>
-)}</PlanConsumer>
 ) }
 ] }
 ]}
@@ -1468,7 +1445,6 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
         onSubmit={handleCreateEvent}
         loading={loading}
         onReset={resetForm}
-        onOpenBilling={() => { setShowCreateForm(false); setActiveTab('billing') }}
       />
 
       {/* Event Responses Dialog */}
@@ -1480,7 +1456,6 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
         formatDate={formatDate}
       />
     </div>
-    </PlanProvider>
   )
 }
 
@@ -1503,12 +1478,10 @@ function SidebarContent({ user, setSidebarOpen, activeTab, setActiveTab, onRepor
         { id: 'user-management', label: 'Team', icon: Users },
         { id: 'chat', label: 'Chat', icon: MessageSquare, count: unreadChats },
         { id: 'integrations', label: 'Integrations', icon: Plug },
-        ...(BILLING_ENABLED ? [{ id: 'billing', label: 'Billing', icon: Crown }] : []),
         { id: 'settings', label: 'Settings', icon: Settings },
       ],
     },
   ]
-  const { isPro, requirePro } = usePlan()
   return (
     <AppSidebar
       sections={sections}
@@ -1522,8 +1495,8 @@ function SidebarContent({ user, setSidebarOpen, activeTab, setActiveTab, onRepor
         icon: FileText,
         title: 'Monthly report',
         text: 'Revenue, wages and team performance in one PDF.',
-        cta: isPro ? 'Download report' : 'Unlock with Pro',
-        onClick: () => requirePro(onReport, 'The monthly report'),
+        cta: 'Download report',
+        onClick: onReport,
         dismissKey: 'monthly-report',
       }}
     />
@@ -1622,7 +1595,6 @@ function EventCard({ event, onViewResponses, onDelete, loading }) {
 
 // Assignments Tab Component
 function AssignmentsTab({ events, formatDate, onRefresh }) {
-  const { isPro, requirePro } = usePlan()
   const assignedEvents = events.filter(event => event.assignments && event.assignments.length > 0)
   const assignments = assignedEvents.flatMap(event => 
     event.assignments.map(assignment => ({
@@ -1724,8 +1696,8 @@ function AssignmentsTab({ events, formatDate, onRefresh }) {
             <Button variant="outline" size="sm" onClick={() => downloadCsv(`financify-wages-${stamp}.csv`, exportHeader, exportRows())}>
               <Download className="h-4 w-4" /> CSV
             </Button>
-            <Button variant="outline" size="sm" onClick={() => requirePro(exportSheets, 'Google Sheets export')} disabled={exporting}>
-              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 text-emerald-600" />} Google Sheets{!isPro && <ProBadge />}
+            <Button variant="outline" size="sm" onClick={exportSheets} disabled={exporting}>
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 text-emerald-600" />} Google Sheets
             </Button>
           </>
         )}
@@ -1804,13 +1776,13 @@ function AssignmentsTab({ events, formatDate, onRefresh }) {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {logged && (
-                            <Button size="sm" variant="outline" onClick={() => requirePro(() => wageSlip(assignment), 'PDF wage slips')}>
-                              <FileText className="h-3.5 w-3.5" /> Wage slip{!isPro && <ProBadge />}
+                            <Button size="sm" variant="outline" onClick={() => wageSlip(assignment)}>
+                              <FileText className="h-3.5 w-3.5" /> Wage slip
                             </Button>
                           )}
                           {assignment.status !== 'paid' && assignment.teamLeader?.upi_id && payOf(assignment) > 0 && (
-                            <Button size="sm" onClick={() => requirePro(() => setPayFor(assignment), 'Paying wages by UPI')}>
-                              <IndianRupee className="h-3.5 w-3.5" /> Pay via UPI{!isPro && <ProBadge className="bg-white/20 text-white dark:text-white" />}
+                            <Button size="sm" onClick={() => setPayFor(assignment)}>
+                              <IndianRupee className="h-3.5 w-3.5" /> Pay via UPI
                             </Button>
                           )}
                           {assignment.status !== 'paid' && (
@@ -1833,7 +1805,7 @@ function AssignmentsTab({ events, formatDate, onRefresh }) {
 }
 
 // Create Event Dialog Component
-function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErrors, onSubmit, loading, onReset, onOpenBilling }) {
+function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErrors, onSubmit, loading, onReset }) {
   const handleClose = () => {
     onOpenChange(false)
     onReset()
@@ -1854,9 +1826,6 @@ function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErro
             <div role="alert" className="flex flex-wrap items-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span className="flex-1">{formErrors._form}</span>
-              {formErrors._plan && onOpenBilling && (
-                <Button type="button" size="sm" variant="outline" onClick={onOpenBilling}><Crown className="h-3.5 w-3.5" /> See plans</Button>
-              )}
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

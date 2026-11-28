@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getSupabaseClient } from '@/lib/supabase'
 import { fetchIntegrationStatus, integrationAction, UPI_RE } from '@/lib/integrationsClient'
-import { cleanPlanError } from '@/lib/plans'
 
 // ---------- brand images (same sources as the landing page) ----------
 export const BRAND = {
@@ -190,7 +189,7 @@ export function IntegrationsPage({ role = 'admin', user }) {
     try {
       await fn()
     } catch (e) {
-      say(key, 'err', cleanPlanError(e.message))
+      say(key, 'err', e.message)
     } finally {
       setBusy('')
     }

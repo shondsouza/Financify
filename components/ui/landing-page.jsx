@@ -6,7 +6,7 @@ import { FAQS } from '@/lib/faqs'
 import {
   ArrowRight, Check, Clock3, Timer, Wallet, Users, CalendarDays, MessageSquare,
   BarChart3, ShieldCheck, Menu, X, Star,
-  Sparkles, ListChecks, UserCheck, Home, Plus, Search, Bell, Pause, Square, ChevronsRight, ChevronRight, Play, Building2, UserPlus, BadgeIndianRupee,
+  Sparkles, ListChecks, UserCheck, Home, Plus, Search, Bell, Pause, Square, ChevronsRight, ChevronRight, Play, Building2, UserPlus, BadgeIndianRupee, Github,
   Receipt, PiggyBank, Calculator, TrendingUp, ArrowUp,
 } from 'lucide-react'
 
@@ -40,6 +40,9 @@ const IMG = {
   excel: 'https://img.icons8.com/color/96/microsoft-excel-2019--v1.png',
   apple: 'https://cdn.simpleicons.org/apple/000000',
 }
+
+// Public source code (MIT License)
+const REPO_URL = 'https://github.com/shondsouza/Financify'
 
 const NAV = [
   { label: 'Solutions', href: '#solutions' },
@@ -234,6 +237,18 @@ function Hero({ onGetStarted }) {
           <Tile className="mb-8 hidden h-20 w-20 sm:grid">
             <img src="/logo/logo.png" alt="Financify" className="h-11 w-11 object-contain" />
           </Tile>
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="mb-5 inline-flex items-center gap-2 rounded-full border border-black/10 bg-white/80 py-1 pl-2.5 pr-3 text-xs font-medium text-slate-700 shadow-sm backdrop-blur transition hover:border-black/20 hover:bg-white dark:border-white/15 dark:bg-slate-900/70 dark:text-slate-200 sm:mb-6"
+          >
+            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]" aria-hidden="true" />
+            Free &amp; open source
+            <span className="h-3.5 w-px bg-black/10 dark:bg-white/15" aria-hidden="true" />
+            <Github className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="text-slate-500 dark:text-slate-400">GitHub</span>
+          </a>
           <h1 className="text-[2.3rem] font-semibold leading-[1.05] tracking-tight text-slate-900 dark:text-white min-[380px]:text-[2.5rem] sm:text-6xl lg:text-[4.5rem]">
             Track time, pay &amp; teams
             <span className="block text-slate-400 dark:text-slate-500">all in one place</span>
@@ -1055,6 +1070,7 @@ function Footer({ onGetStarted, onSignIn }) {
                 <li><button onClick={onGetStarted} className={linkCls}>{arrow}Get started</button></li>
                 <li><button onClick={onSignIn} className={linkCls}>{arrow}Sign in</button></li>
                 <li><a href="#how" className={linkCls}>{arrow}How it works</a></li>
+                <li><a href={REPO_URL} target="_blank" rel="noreferrer" className={linkCls}>{arrow}Source code</a></li>
                 <li><a href="/terms" className={linkCls}>{arrow}Terms of use</a></li>
                 <li><a href="/privacy" className={linkCls}>{arrow}Privacy policy</a></li>
               </ul>

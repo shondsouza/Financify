@@ -1,5 +1,4 @@
 import './globals.css'
-import { PLANS } from '@/lib/plans'
 import { FAQS } from '@/lib/faqs'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
@@ -7,7 +6,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
 const SITE_NAME = 'Financify'
 const TITLE = 'Financify – Staff Time Tracking, Wage & Payroll App for Event Teams'
 const DESCRIPTION =
-  'Financify is staff scheduling, time tracking and wage calculation software for event and staffing businesses. Assign shifts, track hours, auto-calculate wages, pay by UPI and export to Google Sheets. Free 14-day Pro trial.'
+  'Financify is staff scheduling, time tracking and wage calculation software for event and staffing businesses. Assign shifts, track hours, auto-calculate wages, pay by UPI and export to Google Sheets. Free and open source.'
 
 export const metadata = {
   metadataBase: new URL(siteUrl),
@@ -70,8 +69,8 @@ export const metadata = {
     : {}),
 }
 
-// Structured data (schema.org) so search engines understand the product, its
-// pricing and the brand. Prices come from the same plan list as the landing page.
+// Structured data (schema.org) so search engines understand the product and the brand.
+// Financify is free and open source, so there is a single free offer.
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -98,13 +97,8 @@ const jsonLd = {
       operatingSystem: 'Web',
       description: DESCRIPTION,
       publisher: { '@id': `${siteUrl}/#organization` },
-      offers: PLANS.map((p) => ({
-        '@type': 'Offer',
-        name: p.name,
-        price: String(p.price.monthly),
-        priceCurrency: 'INR',
-        description: p.blurb,
-      })),
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR', description: 'Free and open source. Every feature included.' },
     },
     {
       '@type': 'FAQPage',

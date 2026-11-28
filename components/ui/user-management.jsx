@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Copy, Crown, Hourglass, Loader2, Mail, MailPlus, RefreshCw, Trash2, UserCheck, Users, UserX, UserPlus } from 'lucide-react'
 import { EmptyState, FieldBox, Segmented, SectionCard, StatTile, StatusPill } from './tl-kit'
-import { usePlan } from './billing'
-import { cleanPlanError, isPlanLimitError } from '@/lib/plans'
 import { dbOperations } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
@@ -39,7 +37,6 @@ function CopyButton({ text, label = 'Copy link', size = 'sm', variant = 'outline
 // Team page for admins: invite people by email (one-time link), see pending
 // invites, and activate/deactivate members of the current business.
 export default function UserManagement() {
-  const { openBilling } = usePlan()
   const [members, setMembers] = useState([])
   const [invites, setInvites] = useState([])
   const [loading, setLoading] = useState(true)
@@ -71,7 +68,7 @@ export default function UserManagement() {
     setInviting(true)
     const { data, error } = await dbOperations.inviteMember(email.trim(), role)
     setInviting(false)
-    if (error) return setInviteError(cleanPlanError(error.message?.replace(/^.*exception:\s*/i, '')) || 'Could not add this person')
+    if (error) return setInviteError(error.message?.replace(/^.*exception:\s*/i, '') || 'Could not add this person')
     setNewLink({ email: email.trim().toLowerCase(), url: inviteUrl(data.token) })
     setEmail('')
     load()
@@ -165,11 +162,6 @@ export default function UserManagement() {
                 </Button>
               </div>
             </div>
-          </div>
-        )}
-        {inviteError && /upgrade in billing/i.test(inviteError) && (
-          <div className="mt-3">
-            <Button size="sm" variant="outline" onClick={openBilling}>See plans</Button>
           </div>
         )}
       </SectionCard>

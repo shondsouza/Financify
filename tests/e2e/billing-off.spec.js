@@ -1,4 +1,4 @@
-// Financify is free for now: admins see no Billing tab, no Pro badges and no upgrade prompts.
+// Financify is free and open source: admins see no Billing tab, no Pro badges and no upgrade prompts.
 import { expect, test } from '@playwright/test'
 import { loginAsAdmin, sidebar } from './helpers.js'
 
@@ -14,4 +14,12 @@ test('admin sees no Billing tab, Pro badges or upgrade prompts', async ({ page }
   // an old billing link goes to the dashboard instead of a blank page
   await page.goto('/?tab=billing')
   await expect(page).not.toHaveURL(/tab=billing/, { timeout: 15_000 })
+})
+
+test('clicking the Financify logo opens the dashboard', async ({ page }) => {
+  await loginAsAdmin(page)
+  await page.goto('/?tab=settings')
+  await sidebar(page).getByRole('button', { name: /go to dashboard/i }).click()
+  await expect(page).not.toHaveURL(/tab=/)
+  await expect(page.locator('main')).toContainText(/Admin Dashboard|Net Profit/)
 })
