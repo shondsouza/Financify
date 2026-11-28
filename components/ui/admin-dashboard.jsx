@@ -32,7 +32,7 @@ import {
   Home, Settings, Bell, ChevronRight, ArrowUp, ArrowDown, MessageSquare,
   User, Mail, Phone, Save, Moon, Sun, Globe, FileText, Wallet, ArrowUpRight,
   Briefcase, Heart, Hotel, Mic, UtensilsCrossed, Sparkles, LogOut,
-  LayoutGrid, MoreVertical, ExternalLink, Trash2
+  LayoutGrid, MoreVertical, ExternalLink, Trash2, Pencil
 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart as RechartsPieChart, Cell, AreaChart, Area, Pie, ReferenceLine, ReferenceDot } from 'recharts'
@@ -70,6 +70,26 @@ const formatShortDate = (d) => {
   const date = new Date(d)
   return isNaN(date) ? 'No date' : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+// DateTimePicker value: local "YYYY-MM-DDTHH:mm"
+const toLocalInput = (value) => {
+  if (!value) return ''
+  const d = new Date(value)
+  if (isNaN(d)) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+const blankEventForm = () => ({
+  title: '',
+  client: '',
+  eventType: '',
+  eventDate: '',
+  endDate: '',
+  location: '',
+  staffNeeded: '',
+  expectedRevenue: '',
+  budgetAllocated: '',
+  requirements: '',
+})
 
 // Dark value bubble pinned above the chart's peak point (as in the reference design).
 function PeakLabel({ viewBox, value }) {
@@ -162,6 +182,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
 
   const [loading, setLoading] = useState(false)
   const [showCreateForm, setShowCreateForm] = useState(false)
+  const [editingEvent, setEditingEvent] = useState(null)
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [eventResponses, setEventResponses] = useState([])
   const [activeTab, setActiveTab] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab')) || 'overview')
@@ -202,18 +223,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
   const [profileSuccess, setProfileSuccess] = useState('')
 
   // Form state with validation
-  const [formData, setFormData] = useState({
-    title: '',
-    client: '',
-    eventType: '',
-    eventDate: '',
-    endDate: '',
-    location: '',
-    staffNeeded: '',
-    expectedRevenue: '',
-    budgetAllocated: '',
-    requirements: ''
-  })
+  const [formData, setFormData] = useState(blankEventForm)
 
   const [formErrors, setFormErrors] = useState({})
 
@@ -471,9 +481,12 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
     if (!formData.location.trim()) errors.location = 'Location is required'
     if (!formData.staffNeeded || formData.staffNeeded < 1) errors.staffNeeded = 'Valid staff count is required'
     
-    // Date validation - must be future date
-    if (formData.eventDate && new Date(formData.eventDate) <= new Date()) {
-      errors.eventDate = 'Event date must be in the future'
+    // A new date has to be in the future. Editing keeps the saved time even if it has passed.
+    if (formData.eventDate) {
+      const submitted = new Date(formData.eventDate)
+      const original = editingEvent?.eventDate ? new Date(editingEvent.eventDate) : null
+      const unchanged = original && Math.abs(submitted.getTime() - original.getTime()) < 60_000
+      if (!unchanged && submitted <= new Date()) errors.eventDate = 'Event date must be in the future'
     }
     if (formData.endDate && formData.eventDate && new Date(formData.endDate) <= new Date(formData.eventDate)) {
       errors.endDate = 'End time must be after the start'
@@ -505,11 +518,31 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
         expectedRevenue: formData.expectedRevenue ? parseInt(formData.expectedRevenue, 10) : null,
         budgetAllocated: formData.budgetAllocated ? parseInt(formData.budgetAllocated, 10) : null,
         requirements: formData.requirements.trim(),
-        status: 'open',
-        createdBy: user?.id
+      }
+      if (editingEvent) {
+        const { data, error } = await dbOperations.updateEvent(editingEvent.id, payload)
+        if (error) {
+          setFormErrors({ _form: error.message || 'Could not save the event. Please try again.' })
+        } else {
+          const updatedEvents = events.map((event) => event.id === editingEvent.id ? { ...event, ...data } : event)
+          setEvents(updatedEvents)
+          setShowCreateForm(false)
+          resetForm()
+          notifyEventChange(editingEvent.id)
+          try {
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('admin_events', JSON.stringify(updatedEvents))
+              window.dispatchEvent(new CustomEvent('admin_events_updated'))
+            }
+          } catch (err) {
+            console.warn('Failed to save events to localStorage:', err)
+          }
+          toast({ title: 'Event updated', description: data.title })
+        }
+        return
       }
       console.log('Calling dbOperations.createEvent with:', payload)
-      const { data, error } = await dbOperations.createEvent(payload)
+      const { data, error } = await dbOperations.createEvent({ ...payload, status: 'open', createdBy: user?.id })
       console.log('Create event result:', { data, error })
       if (error) {
         console.error('Failed to create event:', error)
@@ -541,19 +574,32 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
   }
 
   const resetForm = () => {
-      setFormData({
-        title: '',
-        client: '',
-        eventType: '',
-        eventDate: '',
-        endDate: '',
-        location: '',
-        staffNeeded: '',
-        expectedRevenue: '',
-        budgetAllocated: '',
-        requirements: ''
-      })
+    setFormData(blankEventForm())
     setFormErrors({})
+    setEditingEvent(null)
+  }
+
+  const openCreate = () => {
+    resetForm()
+    setShowCreateForm(true)
+  }
+
+  const openEdit = (event) => {
+    setEditingEvent(event)
+    setFormData({
+      title: event.title || '',
+      client: event.client || '',
+      eventType: event.eventType || '',
+      eventDate: toLocalInput(event.eventDate),
+      endDate: toLocalInput(event.endDate),
+      location: event.location || '',
+      staffNeeded: event.staffNeeded ?? '',
+      expectedRevenue: event.expectedRevenue ?? '',
+      budgetAllocated: event.budgetAllocated ?? '',
+      requirements: event.requirements || '',
+    })
+    setFormErrors({})
+    setShowCreateForm(true)
   }
 
   const loadEventResponses = (event) => {
@@ -873,7 +919,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
             if (v && activeTab !== 'events') setActiveTab('events')
           }}
           primaryAction={
-            <Button onClick={() => setShowCreateForm(true)} className="h-10">
+            <Button onClick={openCreate} className="h-10">
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">Add New</span>
             </Button>
@@ -1097,6 +1143,9 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
                                           </Button>
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent align="end" className="w-48">
+                                          <DropdownMenuItem onClick={() => openEdit(event)}>
+                                            <Pencil /> Edit
+                                          </DropdownMenuItem>
                                           <DropdownMenuItem
                                             disabled={event.status !== 'open'}
                                             onClick={() => loadEventResponses(event)}
@@ -1241,7 +1290,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
                     icon={Calendar}
                     title={events.length === 0 ? 'No events yet' : 'No events found'}
                     text={events.length === 0 ? 'Create your first event to start collecting responses.' : 'Try a different search or filter.'}
-                    action={<Button size="sm" onClick={() => setShowCreateForm(true)}><Plus className="h-4 w-4" /> New event</Button>}
+                    action={<Button size="sm" onClick={openCreate}><Plus className="h-4 w-4" /> New event</Button>}
                   />
                 ) : (
                   <div className="grid gap-4 lg:grid-cols-2">
@@ -1250,6 +1299,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
                         key={event.id}
                         event={event}
                         onViewResponses={loadEventResponses}
+                        onEdit={openEdit}
                         onDelete={deleteEvent}
                         formatDate={formatDate}
                         loading={loading}
@@ -1445,6 +1495,7 @@ export default function AdminDashboard({ onLogout, workspace } = {}) {
         onSubmit={handleCreateEvent}
         loading={loading}
         onReset={resetForm}
+        editing={!!editingEvent}
       />
 
       {/* Event Responses Dialog */}
@@ -1520,7 +1571,7 @@ const timeLabel = (d) => {
   return isNaN(date) ? '—' : `${date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
 }
 
-function EventCard({ event, onViewResponses, onDelete, loading }) {
+function EventCard({ event, onViewResponses, onEdit, onDelete, loading }) {
   const responses = event.responses || []
   const available = responses.filter((r) => r.available)
   const offered = available.reduce((sum, r) => sum + (Number(r.staffCount) || 0), 0)
@@ -1573,6 +1624,17 @@ function EventCard({ event, onViewResponses, onDelete, loading }) {
       <div className="mt-auto pt-4">
         <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-4">
           <EventLinks event={event} compact />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onEdit(event)}
+            disabled={loading}
+            aria-label={`Edit ${event.title}`}
+            title="Edit event"
+          >
+            <Pencil className="h-4 w-4" />
+            <span className="hidden sm:inline">Edit</span>
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -1805,7 +1867,7 @@ function AssignmentsTab({ events, formatDate, onRefresh }) {
 }
 
 // Create Event Dialog Component
-function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErrors, onSubmit, loading, onReset }) {
+function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErrors, onSubmit, loading, onReset, editing = false }) {
   const handleClose = () => {
     onOpenChange(false)
     onReset()
@@ -1815,9 +1877,11 @@ function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErro
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="lg-scroll max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-xl">New event</DialogTitle>
+          <DialogTitle className="text-xl">{editing ? 'Edit event' : 'New event'}</DialogTitle>
           <DialogDescription>
-            Team leaders are notified and can reply with how many staff they can bring.
+            {editing
+              ? 'Update the details. Connected calendars pick up the change.'
+              : 'Team leaders are notified and can reply with how many staff they can bring.'}
           </DialogDescription>
         </DialogHeader>
         
@@ -1888,8 +1952,8 @@ function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErro
           <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-[28px] border-t border-border bg-card px-6 py-4 sm:-bottom-7 sm:-mx-7 sm:-mb-7 sm:px-7 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>Cancel</Button>
             <Button type="submit" disabled={loading} className="px-6">
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              {loading ? 'Creating…' : 'Create event'}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {loading ? (editing ? 'Saving…' : 'Creating…') : (editing ? 'Save changes' : 'Create event')}
             </Button>
           </div>
         </form>

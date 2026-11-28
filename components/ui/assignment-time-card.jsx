@@ -15,6 +15,7 @@ import {
   Clock,
   Users,
   DollarSign,
+  IndianRupee,
   FileText,
   Calendar,
   MapPin,
@@ -28,6 +29,7 @@ import {
   Eye,
 } from "lucide-react";
 import { TimeTrackingForm } from "./time-tracking-form";
+import { UpiPayDialog } from "./upi-pay-dialog";
 import { DateChip, InfoChip, StatusPill } from "./tl-kit";
 import { generateProfessionalWageSlip } from "@/utils/pdfWageSlipGenerator";
 import { generateSimpleWageSlip } from "@/utils/simplePdfGenerator";
@@ -38,6 +40,7 @@ export default function AssignmentTimeCard({
   onStatusUpdate,
 }) {
   const [showTimeModal, setShowTimeModal] = useState(false);
+  const [showPay, setShowPay] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -83,8 +86,16 @@ export default function AssignmentTimeCard({
   };
 
   const handleTimeSubmit = async (updatedAssignment) => {
-    onTimeUpdate(updatedAssignment);
+    const wasLogged = assignment.entryTime && assignment.exitTime;
+    const merged = {
+      ...assignment,
+      ...updatedAssignment,
+      teamLeader: { ...(assignment.teamLeader || {}), ...(updatedAssignment?.teamLeader || {}) },
+      events: updatedAssignment?.events || assignment.events,
+    };
+    onTimeUpdate(merged);
     setShowTimeModal(false);
+    if (!wasLogged && merged.status !== "paid") setShowPay(true);
   };
 
   const handleGeneratePDF = async () => {
@@ -193,6 +204,11 @@ export default function AssignmentTimeCard({
                   <Download className="h-3.5 w-3.5" /> Wage slip
                 </Button>
               )}
+              {logged && assignment.status !== "paid" && (
+                <Button size="sm" onClick={() => setShowPay(true)}>
+                  <IndianRupee className="h-3.5 w-3.5" /> Pay
+                </Button>
+              )}
               <Button size="sm" variant="ghost" onClick={() => setShowDetailsModal(true)} aria-label="View details">
                 <Eye className="h-3.5 w-3.5" />
               </Button>
@@ -211,6 +227,15 @@ export default function AssignmentTimeCard({
           </Alert>
         )}
       </article>
+
+      <UpiPayDialog
+        open={showPay}
+        onOpenChange={setShowPay}
+        payee={{ name: assignment.teamLeader?.name, upi: assignment.teamLeader?.upi_id }}
+        amount={wage}
+        note={`Wages · ${title}`}
+        onMarkPaid={handleMarkAsPaid}
+      />
 
       {/* Time Entry Modal */}
       <Dialog open={showTimeModal} onOpenChange={setShowTimeModal}>

@@ -1,11 +1,12 @@
 'use client'
 
-// "Today" notification: a short card (like a phone notification) when there are events
-// today. Shows the next one with its time and place, "+N more today", a View button and ×.
-// Dismissing hides it until tomorrow (or until another event is added for today).
-// If the browser already allows notifications, it also sends one system notification a day.
+// "Today" notification: a compact card in the app's own language (lg-card, tile-3d,
+// badge-3d) when there are events today. Shows the next one with its time and place,
+// "+N", a View button and ×. Dismissing hides it until tomorrow (or until another
+// event is added for today). If the browser already allows notifications, it also
+// sends one system notification a day.
 import { useEffect, useMemo, useState } from 'react'
-import { Bell, ChevronRight, MapPin, X } from 'lucide-react'
+import { Bell, MapPin, X } from 'lucide-react'
 
 const sameLocalDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 const timeOf = (d) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
@@ -65,21 +66,24 @@ export default function NotificationBanner({ events = [], onView }) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-3 top-[72px] z-40 mx-auto max-w-md animate-in fade-in-0 slide-in-from-top-2 duration-300 sm:inset-x-auto sm:right-5 sm:mx-0 sm:w-[360px]"
+      className="fixed inset-x-3 top-[4.5rem] z-40 animate-in fade-in-0 slide-in-from-top-2 duration-300 sm:inset-x-auto sm:right-5 sm:w-[17.5rem]"
     >
-      <div className="flex items-center gap-3 rounded-2xl border border-border bg-card/95 p-3 pr-2 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.35)] backdrop-blur-md">
-        <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.15),inset_0_1px_0_rgba(255,255,255,0.4)]">
-          <Bell className="h-[18px] w-[18px]" />
-          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-card" aria-hidden="true" />
+      <div className="lg-card flex items-center gap-2 rounded-2xl py-1.5 pl-1.5 pr-1">
+        <span className="tile-3d grid h-8 w-8 shrink-0 place-items-center rounded-xl" aria-hidden="true">
+          <span className="badge-3d grid h-5 w-5 place-items-center rounded-md">
+            <Bell className="relative h-3 w-3" />
+          </span>
         </span>
 
-        <button type="button" onClick={onView} className="min-w-0 flex-1 text-left" aria-label={`View today's events: ${next.title}`}>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-brand">
-            Today{more > 0 ? ` · ${today.length} events` : ''}
+        <button type="button" onClick={onView} className="min-w-0 flex-1 py-0.5 text-left" aria-label={`View today's events: ${next.title}`}>
+          <p className="truncate text-xs font-semibold leading-tight tracking-tight">
+            <span className="text-brand">Today</span>
+            {more > 0 && <span className="font-medium text-muted-foreground"> · {today.length}</span>}
+            <span className="text-muted-foreground"> · </span>
+            {next.title}
           </p>
-          <p className="truncate text-sm font-semibold leading-tight">{next.title}</p>
-          <p className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
-            <span className="shrink-0 font-medium text-foreground/80">{timeOf(next.at)}</span>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-[11px] leading-none text-muted-foreground">
+            <span className="shrink-0 font-medium tabular-nums text-foreground/80">{timeOf(next.at)}</span>
             {next.location && (
               <>
                 <span aria-hidden="true">·</span>
@@ -87,7 +91,7 @@ export default function NotificationBanner({ events = [], onView }) {
                 <span className="truncate">{next.location}</span>
               </>
             )}
-            {more > 0 && <span className="shrink-0">· +{more} more</span>}
+            {more > 0 && <span className="shrink-0 font-semibold text-brand">+{more}</span>}
           </p>
         </button>
 
@@ -95,9 +99,9 @@ export default function NotificationBanner({ events = [], onView }) {
           <button
             type="button"
             onClick={onView}
-            className="hidden shrink-0 items-center gap-0.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand/10 sm:flex"
+            className="hidden h-7 shrink-0 items-center rounded-lg bg-brand px-2 text-[11px] font-semibold text-brand-foreground shadow-[0_6px_14px_-8px_hsl(var(--brand)/0.9)] transition hover:brightness-110 sm:inline-flex"
           >
-            View <ChevronRight className="h-3.5 w-3.5" />
+            View
           </button>
         )}
         <button
@@ -105,9 +109,9 @@ export default function NotificationBanner({ events = [], onView }) {
           onClick={dismiss}
           aria-label="Dismiss for today"
           title="Dismiss for today"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:bg-surface hover:text-foreground"
         >
-          <X className="h-4 w-4" />
+          <X className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

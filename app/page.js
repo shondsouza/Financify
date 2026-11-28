@@ -166,6 +166,11 @@ export default function App() {
     window.scrollTo(0, 0)
   }
 
+  // Signed out: drop the "probably signed in" boot hint so the landing page is never hidden.
+  useEffect(() => {
+    if (state.status === 'signed-out') delete document.documentElement.dataset.boot
+  }, [state.status])
+
   switch (state.status) {
     case 'boot':
       return (
@@ -182,7 +187,15 @@ export default function App() {
       return <FullScreenLoader />
     case 'signed-out':
       if (!state.showAuth) {
-        return <LandingPage onGetStarted={() => openAuth('signup')} onSignIn={() => openAuth('login')} />
+        // Same wrapper and position as during boot, so React keeps the landing page that
+        // was already on screen instead of rebuilding it (no flicker, open FAQs stay open).
+        return (
+          <>
+            <div className="boot-landing">
+              <LandingPage onGetStarted={() => openAuth('signup')} onSignIn={() => openAuth('login')} />
+            </div>
+          </>
+        )
       }
       return (
         <>
