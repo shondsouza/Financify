@@ -3,7 +3,6 @@
 // review it before launch, set NEXT_PUBLIC_SUPPORT_EMAIL (used as the grievance contact),
 // and update the "Who we share it with" list if you change hosting, email or payment providers.
 import Link from 'next/link'
-import { TRIAL_DAYS } from '@/lib/plans'
 
 export const metadata = {
   title: 'Privacy Policy',
@@ -143,7 +142,7 @@ export default function PrivacyPage() {
               </ul>
               <p><strong>Billing</strong></p>
               <ul>
-                <li>Your business's plan and trial dates. We don't collect card, UPI or bank details for a subscription.</li>
+                <li>We don't collect card, UPI or bank details: Financify is free and takes no payment.</li>
               </ul>
               <p><strong>Technical data</strong></p>
               <ul>
@@ -158,7 +157,6 @@ export default function PrivacyPage() {
                 <li>run the service: post events, collect replies, make assignments, record hours and work out wages;</li>
                 <li>send the emails and alerts you expect, such as invitations, confirmation codes, new-event and assignment notices;</li>
                 <li>keep connected calendars and sheets up to date, when you've turned that on;</li>
-                <li>manage each business's plan and the {TRIAL_DAYS}-day trial;</li>
                 <li>keep the service secure, prevent abuse and enforce our <Link href="/terms" className="font-medium text-brand underline-offset-2 hover:underline">Terms of Use</Link>;</li>
                 <li>answer support requests and improve Financify.</li>
               </ul>

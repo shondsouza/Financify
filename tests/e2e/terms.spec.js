@@ -6,7 +6,7 @@ import { hasHorizontalOverflow } from './helpers.js'
 const SECTIONS = [
   'Accepting these terms', 'What Financify includes', 'Who can use Financify', 'Your account and its security',
   'Businesses, roles and invitations', 'Your data and content', 'Hours, wages and payments',
-  'Plans, trials and billing', 'Connected apps', 'Chat and acceptable use', 'Privacy and security',
+  'Price and plans', 'Connected apps', 'Chat and acceptable use', 'Privacy and security',
   'Leaving a business and deleting your account', 'Changes and availability', 'Disclaimers',
   'Limitation of liability', 'Suspension and termination', 'Changes to these terms', 'Governing law', 'Contact us',
 ]
@@ -21,16 +21,17 @@ test('terms page has its title, date and every section', async ({ page }) => {
   }
   // matches what the product does
   await expect(page.locator('#includes')).toContainText('whole service')
-  await expect(page.locator('#billing')).toContainText('does not take a subscription payment')
-  await expect(page.locator('#billing')).toContainText('14-day free trial')
-  await expect(page.locator('#billing')).toContainText('moves to the Free plan')
+  // Financify is free for now: no plans, trial or limits
+  await expect(page.locator('#billing')).toContainText('free right now')
+  await expect(page.locator('#billing')).toContainText('does not take any payment')
+  await expect(page.locator('main')).not.toContainText(/trial|Financify Pro|Free plan/i)
   await expect(page.locator('#wages')).toContainText('never holds or moves your money')
   await expect(page.locator('#deletion')).toContainText('Settings → Account → Danger zone')
 })
 
 test('contents links jump to their section', async ({ page }) => {
   await page.goto('/terms')
-  await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: /Plans, trials and billing/ }).click()
+  await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: /Price and plans/ }).click()
   await expect(page).toHaveURL(/#billing$/)
   await expect(page.locator('#billing')).toBeInViewport()
 })

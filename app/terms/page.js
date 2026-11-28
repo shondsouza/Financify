@@ -1,25 +1,20 @@
 // Terms of Use for the whole Financify service: businesses and roles, events, calendar,
-// hours, wages, exports, UPI records, chat, alerts, integrations, plans and
-// account deletion. Plan limits are read from lib/plans.js so they stay in step
-// with the app.
+// hours, wages, exports, UPI records, chat, alerts, integrations, pricing and
+// account deletion. Financify is free for now (lib/plans.js BILLING_ENABLED is off);
+// if paid plans come back, rewrite the "Price and plans" section first.
 // NOTE for the owner: a plain-language starting point, not legal advice. Have a lawyer
 // review it (especially billing, disclaimers, liability and governing law) before
 // relying on it, and set NEXT_PUBLIC_SUPPORT_EMAIL so people have a way to reach you.
 import Link from 'next/link'
-import { PLANS, TRIAL_DAYS } from '@/lib/plans'
 
 export const metadata = {
   title: 'Terms of Use',
-  description: 'The rules for using Financify: accounts, businesses, wages, plans and billing, integrations, chat and your data.',
+  description: 'The rules for using Financify: accounts, businesses, wages, pricing, integrations, chat and your data.',
   alternates: { canonical: '/terms' },
 }
 
 const LAST_UPDATED = '28 November 2026'
 const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || ''
-
-const free = PLANS.find((p) => p.id === 'free')
-const pro = PLANS.find((p) => p.id === 'pro')
-const business = PLANS.find((p) => p.id === 'business')
 
 const SECTIONS = [
   { id: 'acceptance', title: 'Accepting these terms' },
@@ -29,7 +24,7 @@ const SECTIONS = [
   { id: 'businesses', title: 'Businesses, roles and invitations' },
   { id: 'data', title: 'Your data and content' },
   { id: 'wages', title: 'Hours, wages and payments' },
-  { id: 'billing', title: 'Plans, trials and billing' },
+  { id: 'billing', title: 'Price and plans' },
   { id: 'integrations', title: 'Connected apps' },
   { id: 'chat', title: 'Chat and acceptable use' },
   { id: 'privacy', title: 'Privacy and security' },
@@ -89,11 +84,10 @@ export default function TermsPage() {
           <div className="mt-6 rounded-2xl border border-brand/20 bg-brand/5 p-4 text-sm leading-6">
             <p className="font-semibold">The short version</p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-600 dark:text-slate-300">
-              <li>These terms apply to the whole product: events, people, calendars, hours, wages, chat, alerts, exports, billing and connected apps.</li>
+              <li>These terms apply to the whole product: events, people, calendars, hours, wages, chat, alerts, exports and connected apps.</li>
               <li>Your business owns its data. We only use it to run Financify for you.</li>
-              <li>Team leaders always use Financify for free. Financify does not take a subscription payment.</li>
+              <li>Financify is free right now for businesses and team leaders, with every feature included.</li>
               <li>Financify works out wages, but it doesn't send money. Check amounts before you pay.</li>
-              <li>New businesses get a {TRIAL_DAYS}-day Pro trial with no card, then stay on Free.</li>
               <li>Don't misuse the service or try to reach another business's data. You can leave a business or delete your account from Settings at any time.</li>
             </ul>
           </div>
@@ -125,19 +119,16 @@ export default function TermsPage() {
             </S>
 
             <S id="includes">
-              <p>The whole service, depending on your role and your business's plan, includes:</p>
+              <p>The whole service, depending on your role, includes:</p>
               <ul>
                 <li><strong>Businesses and people.</strong> Create a business, invite admins and team leaders, belong to more than one business and switch between them, and deactivate people or leave.</li>
                 <li><strong>Events.</strong> Post an event with its client, type, date and time, location, staff needed, budget, expected revenue and notes. Team leaders reply with how many staff they can bring. Admins assign them. Events move through open, assigned, completed and paid.</li>
-                <li><strong>Calendar.</strong> An in-app calendar, a private link for Apple, Outlook and other calendars, and, on {pro.name} and {business.name}, Google Calendar sync.</li>
-                <li><strong>Hours and wages.</strong> Log entry and exit times, calculate wages and team-leader commission, and export a CSV. On {pro.name} and {business.name}: custom wage rules, Google Sheets export, PDF wage slips and invoices, and a monthly PDF report.</li>
-                <li><strong>A payment record.</strong> On {pro.name} and {business.name}, open your own UPI app or a QR code to pay a team leader, then mark the wage as paid in Financify. The money moves in your UPI app, not through us.</li>
+                <li><strong>Calendar.</strong> An in-app calendar, a private link for Apple, Outlook and other calendars, and Google Calendar sync.</li>
+                <li><strong>Hours and wages.</strong> Log entry and exit times, calculate wages and team-leader commission, set custom wage rules, and export a CSV or to Google Sheets. PDF wage slips, invoices and a monthly PDF report.</li>
+                <li><strong>A payment record.</strong> Open your own UPI app or a QR code to pay a team leader, then mark the wage as paid in Financify. The money moves in your UPI app, not through us.</li>
                 <li><strong>Staying in touch.</strong> Chat with people in the same business, email and Telegram alerts, and opening WhatsApp, Google Maps or a UPI app on your own device with details filled in.</li>
-                <li><strong>Your account.</strong> Profile, sign-in and security, notification preferences, appearance, billing and connected apps, in Settings.</li>
+                <li><strong>Your account.</strong> Profile, sign-in and security, notification preferences, appearance and connected apps, in Settings.</li>
               </ul>
-              <p>
-                The Free plan includes the day-to-day tools with lower limits. {pro.name} and {business.name} add the items marked above.
-              </p>
             </S>
 
             <S id="who">
@@ -158,15 +149,14 @@ export default function TermsPage() {
             </S>
 
             <S id="businesses">
-              <p>Each business has its own events, team, hours, wages, chat, plan and connected apps. One login can own or join several businesses and switch between them. A team leader invited by more than one business chooses which invitations to accept.</p>
+              <p>Each business has its own events, team, hours, wages, chat and connected apps. One login can own or join several businesses and switch between them. A team leader invited by more than one business chooses which invitations to accept.</p>
               <ul>
-                <li><strong>Owners</strong> run the business, including its plan and billing. Owners and admins create events, invite people, assign staff, set wage rules where the plan allows it, record hours and mark wages as paid.</li>
-                <li><strong>Admins</strong> do that day-to-day work. They don't replace the owner for billing.</li>
-                <li><strong>Team leaders</strong> use Financify for free. They reply to events, see their own assignments, hours and earnings, and chat with people in that business.</li>
+                <li><strong>Owners</strong> run the business. Owners and admins create events, invite people, assign staff, set wage rules, record hours and mark wages as paid.</li>
+                <li><strong>Admins</strong> do that day-to-day work.</li>
+                <li><strong>Team leaders</strong> reply to events, see their own assignments, hours and earnings, and chat with people in that business.</li>
                 <li>When you invite someone, you confirm you have a real working relationship with them and their permission to use their email address. Invitations expire after 7 days. Nothing is shared with them until they accept, and they can decline.</li>
-                <li>Pending invitations count towards the plan's team-leader and admin limits.</li>
                 <li>Admins can deactivate a team leader at any time. A deactivated person loses access to that business but keeps their own account.</li>
-                <li>The owner is responsible for the business, its plan and the people it lets in.</li>
+                <li>The owner is responsible for the business and the people it lets in.</li>
               </ul>
             </S>
 
@@ -180,36 +170,30 @@ export default function TermsPage() {
                 <li><strong>You keep ownership.</strong> Business records (events, assignments, hours and wages) belong to the business that created them.</li>
                 <li>You give us permission to store, copy, process and display your content only to run, secure, support and improve the service for you, including sending the alerts and syncs you switch on.</li>
                 <li>You confirm you have the right to upload your content and to share your team's details with Financify, including their phone numbers and UPI IDs.</li>
-                <li>You can export your data, for example as a CSV or to Google Sheets on plans that include it.</li>
+                <li>You can export your data, for example as a CSV or to Google Sheets.</li>
                 <li>We don't sell your content and we don't use it for advertising.</li>
               </ul>
             </S>
 
             <S id="wages">
               <ul>
-                <li>Wages are worked out from the hours between the entry and exit times logged for a shift. The standard rules are ₹350 for a 7-hour shift, ₹50 for each overtime hour, plus any team-leader commission. On {pro.name} and {business.name} the business can set its own base pay, shift length and overtime rate. The results are only as accurate as those rules and hours. <strong>Check amounts before you pay.</strong></li>
-                <li><strong>Financify is not a bank, payroll provider or payment service, and it never holds or moves your money.</strong> On plans that include it, "Pay by UPI" opens your own UPI app (GPay, PhonePe, Paytm and others) or shows a QR code. The payment happens between you and the recipient through that app. "Mark as paid" is a record in Financify, not a payment. CSV export is available on every plan. PDF wage slips, invoices, the monthly report and Google Sheets export are on {pro.name} and {business.name}.</li>
+                <li>Wages are worked out from the hours between the entry and exit times logged for a shift. The standard rules are ₹350 for a 7-hour shift, ₹50 for each overtime hour, plus any team-leader commission. The business can set its own base pay, shift length and overtime rate. The results are only as accurate as those rules and hours. <strong>Check amounts before you pay.</strong></li>
+                <li><strong>Financify is not a bank, payroll provider or payment service, and it never holds or moves your money.</strong> "Pay by UPI" opens your own UPI app (GPay, PhonePe, Paytm and others) or shows a QR code. The payment happens between you and the recipient through that app. "Mark as paid" is a record in Financify, not a payment.</li>
                 <li>Businesses are responsible for paying their people correctly and on time, and for complying with labour, minimum-wage, tax (including TDS and GST where they apply) and record-keeping laws.</li>
                 <li>Disagreements about hours or pay are between the business and the team member. Financify's records can help, but we aren't a party to that relationship.</li>
               </ul>
             </S>
 
             <S id="billing">
-              <p>
-                Each business is on Free, {pro.name} or {business.name}. Financify does not take a subscription payment:
-                no card, UPI AutoPay or netbanking checkout, and no renewal charge.
-              </p>
               <ul>
-                <li><strong>Free</strong> includes up to {free.limits.teamLeaders} team leaders, {free.limits.admins} admin and {free.limits.eventsPerMonth} new events a month, with the tools listed under "What Financify includes" except the paid-plan items.</li>
-                <li><strong>{pro.name}</strong> includes up to {pro.limits.teamLeaders} team leaders, {pro.limits.admins} admins and unlimited events, plus Google Calendar sync, Google Sheets export, PDF wage slips and invoices, UPI wage payments, the monthly PDF report and custom wage rules.</li>
-                <li><strong>{business.name}</strong> includes unlimited team leaders, admins and events, and everything in {pro.name}.</li>
-                <li><strong>Trial.</strong> Every new business gets a {TRIAL_DAYS}-day free trial of {pro.name}. No card is needed. When it ends, the business moves to the Free plan. Nothing already created is deleted.</li>
-                <li><strong>Limits.</strong> Going over a limit, including after a move to Free, blocks new team leaders, admins or events until the business comes back under the limit. Existing people, events, hours and wages stay. We don't delete data because of a limit.</li>
+                <li>Financify is <strong>free right now</strong>, for businesses and team leaders. Every feature is included, with no limits on team leaders, admins or events, and no card is needed.</li>
+                <li>Financify does not take any payment from you: no subscription, card, UPI AutoPay or renewal charge.</li>
+                <li>If we ever introduce paid plans, we'll tell owners at least 30 days in advance. Nothing would be charged without you choosing a plan, and anything you've already created stays yours.</li>
               </ul>
             </S>
 
             <S id="integrations">
-              <p>Connections are optional. Each person connects and disconnects their own from the Integrations page. Google Calendar sync and Google Sheets export need {pro.name} or {business.name}. The other connections are on every plan.</p>
+              <p>Connections are optional. Each person connects and disconnects their own from the Integrations page. </p>
               <ul>
                 <li><strong>Google Calendar and Google Sheets.</strong> We ask only for access to calendar events and to files Financify creates. We use it to add, update and remove your Financify events and to export wages. We don't read your other files.</li>
                 <li><strong>Apple, Outlook and other calendars.</strong> Your private calendar link shows your events to anyone who has it. Keep it private, and reset it if it leaks.</li>
@@ -226,7 +210,7 @@ export default function TermsPage() {
                 <li>break the law, or post anything abusive, harassing, discriminatory, threatening, sexually explicit or misleading;</li>
                 <li>send spam, chain messages or advertising to people who didn't ask for it;</li>
                 <li>upload malware, or try to probe, scan, overload or break the service or its security;</li>
-                <li>try to see or change another business's or person's data, or get around roles, plan limits or confirmation steps;</li>
+                <li>try to see or change another business's or person's data, or get around roles or confirmation steps;</li>
                 <li>scrape the service, copy it, or reverse engineer it except where the law allows;</li>
                 <li>pretend to be someone else, or add people to a business without their permission;</li>
                 <li>resell the service or use it to build a competing product.</li>
