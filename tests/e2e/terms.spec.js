@@ -37,7 +37,9 @@ test('contents links jump to their section', async ({ page }) => {
 
 test('linked from the landing footer and the sign-up form', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('footer').getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms')
+  await expect(page.locator('footer').getByRole('link', { name: 'Terms of use', exact: true })).toHaveAttribute('href', '/terms')
+  // only in the link column, not next to the copyright line
+  await expect(page.locator('footer').getByText(/All rights reserved\.$/)).toBeVisible()
 
   await page.goto('/?auth=signup')
   await expect(page.getByText('By continuing you agree to the')).toBeVisible()

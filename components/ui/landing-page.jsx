@@ -6,7 +6,7 @@ import { FAQS } from '@/lib/faqs'
 import {
   ArrowRight, Check, Clock3, Timer, Wallet, Users, CalendarDays, MessageSquare,
   BarChart3, ShieldCheck, Menu, X, Star,
-  Sparkles, ListChecks, UserCheck, Home, Plus, Search, Bell, Pause, Square, ChevronsRight, ChevronRight, Play, Building2, UserPlus, Link2, BadgeIndianRupee,
+  Sparkles, ListChecks, UserCheck, Home, Plus, Search, Bell, Pause, Square, ChevronsRight, ChevronRight, Play, Building2, UserPlus, BadgeIndianRupee,
   Receipt, PiggyBank, Calculator, TrendingUp, ArrowUp,
 } from 'lucide-react'
 
@@ -248,7 +248,7 @@ function Hero({ onGetStarted }) {
             >
               Get started free <ArrowRight className="h-4 w-4" />
             </button>
-            <a href="#platform" className="rounded-xl px-5 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">
+            <a href="#how" className="rounded-xl px-5 py-3 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">
               See how it works
             </a>
           </div>
@@ -785,7 +785,7 @@ const HOW_STEPS = [
   {
     icon: Building2,
     title: 'Create your business',
-    body: 'Sign up free and name your business — you’re the admin from day one.',
+    body: 'Sign up free and name your business. You’re its admin from day one.',
     mini: (
       <div className={stepMini}>
         <p className="text-[10px] text-slate-400">Business name</p>
@@ -796,39 +796,46 @@ const HOW_STEPS = [
   },
   {
     icon: UserPlus,
-    title: 'Invite your team',
-    body: 'Share an invite link with admins and team leaders. They join in one tap.',
+    title: 'Add your team',
+    body: 'Add team leaders and admins by email. They sign in with that email to join, or you send them the invite link.',
     mini: (
       <div className={stepMini}>
-        <div className="flex items-center justify-between">
-          <span className="flex -space-x-1.5">{IMG.avatars.map((a) => <img key={a} src={a} alt="" className="h-6 w-6 rounded-full object-cover ring-2 ring-white dark:ring-slate-800" />)}</span>
-          <span className="text-[10px] text-slate-400">+6</span>
+        <p className="text-[10px] text-slate-400">Email address</p>
+        <p className="mt-1 truncate rounded-md bg-slate-50 px-2 py-1.5 font-medium ring-1 ring-black/5 dark:bg-slate-900 dark:ring-white/10">ravi@gmail.com</p>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="rounded-md bg-sky-50 px-2 py-1 font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">Team leader</span>
+          <span className="flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400"><Check className="h-3 w-3" strokeWidth={3} /> Added</span>
         </div>
-        <p className="mt-2.5 flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1.5 font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"><Link2 className="h-3 w-3" /> Invite link copied</p>
       </div>
     ),
   },
   {
-    icon: Timer,
-    title: 'Log hours & shifts',
-    body: 'Leaders track time per assignment; shifts sync to everyone’s calendar.',
+    icon: CalendarDays,
+    title: 'Post events, assign staff',
+    body: 'Post an event. Team leaders reply with whether they’re free and how many staff they can bring. You assign in a tap.',
     mini: (
       <div className={stepMini}>
-        <div className="flex items-center justify-between text-[10px] text-slate-400"><span>Warehouse – Morning</span><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" /></div>
-        <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight">04:21:58</p>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700"><div className="h-full w-[60%] rounded-full bg-sky-500" /></div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold">Wedding · Sat 10 AM</span>
+          <span className="text-[10px] text-slate-400">8 staff</span>
+        </div>
+        <div className="mt-2 flex items-center gap-2 rounded-md bg-slate-50 px-2 py-1.5 ring-1 ring-black/5 dark:bg-slate-900 dark:ring-white/10">
+          <img src={IMG.avatars[1]} alt="" className="h-5 w-5 rounded-full object-cover" />
+          <span className="flex-1 text-left"><span className="font-medium">Ravi</span> <span className="text-emerald-600 dark:text-emerald-400">· free, 8 staff</span></span>
+          <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-semibold text-white">Assign</span>
+        </div>
       </div>
     ),
   },
   {
     icon: BadgeIndianRupee,
-    title: 'Approve & pay',
-    body: 'Review timesheets, wages are calculated for you — pay out over UPI.',
+    title: 'Log hours & pay',
+    body: 'Record entry and exit times. Wages are worked out from your rules. Pay over UPI and mark it paid.',
     mini: (
       <div className={stepMini}>
         <div className="flex items-center gap-2">
           <img src={IMG.avatars[3]} alt="" className="h-6 w-6 rounded-full object-cover" />
-          <span className="flex-1"><span className="block font-semibold">₹14,200</span><span className="block text-[10px] text-slate-400">38 hrs · Front desk</span></span>
+          <span className="flex-1 text-left"><span className="block font-semibold">₹400</span><span className="block text-[10px] text-slate-400">10:00 – 18:00 · 7h + 1h overtime</span></span>
           <span className="grid h-5 w-5 place-items-center rounded-full bg-emerald-500 text-white"><Check className="h-3 w-3" strokeWidth={3} /></span>
         </div>
         <p className="mt-2.5 rounded-md bg-slate-50 py-1.5 text-center font-medium text-slate-600 ring-1 ring-black/5 dark:bg-slate-900 dark:text-slate-300 dark:ring-white/10">Paid via UPI</p>
@@ -856,7 +863,7 @@ function HowItWorks({ onGetStarted }) {
       <div className="text-center">
         <span className="inline-block rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-medium text-slate-600 shadow-sm dark:border-white/10 dark:bg-slate-900 dark:text-slate-300">How it works</span>
         <h2 className="mx-auto mt-5 max-w-xl text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Up and running in four simple steps</h2>
-        <p className="mt-4 text-muted-foreground">From sign-up to first payout in an afternoon.</p>
+        <p className="mt-4 text-muted-foreground">From sign-up to your first paid shift, all in one place.</p>
       </div>
 
       <div ref={stepsRef} className="relative mx-auto mt-16 max-w-6xl">
@@ -1048,6 +1055,7 @@ function Footer({ onGetStarted, onSignIn }) {
                 <li><button onClick={onGetStarted} className={linkCls}>{arrow}Get started</button></li>
                 <li><button onClick={onSignIn} className={linkCls}>{arrow}Sign in</button></li>
                 <li><a href="#how" className={linkCls}>{arrow}How it works</a></li>
+                <li><a href="/terms" className={linkCls}>{arrow}Terms of use</a></li>
                 <li><a href="/privacy" className={linkCls}>{arrow}Privacy policy</a></li>
               </ul>
             </div>
@@ -1060,9 +1068,7 @@ function Footer({ onGetStarted, onSignIn }) {
 
           <div className="flex flex-col items-center justify-between gap-3 border-t border-black/5 py-6 text-xs text-slate-500 dark:border-white/10 dark:text-slate-400 sm:flex-row">
             <p className="sm:flex-1">
-              © {new Date().getFullYear()} Financify. All rights reserved. ·{' '}
-              <a href="/terms" className="underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white">Terms of Use</a> ·{' '}
-              <a href="/privacy" className="underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white">Privacy Policy</a>
+              © {new Date().getFullYear()} Financify. All rights reserved.
             </p>
             <p className="sm:flex-1 sm:text-center">
               Designed &amp; built by <a href="https://github.com/shondsouza" target="_blank" rel="noreferrer" className="font-medium text-slate-700 hover:underline dark:text-slate-200">Shon Dsouza</a>

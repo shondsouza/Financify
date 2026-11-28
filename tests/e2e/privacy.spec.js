@@ -36,7 +36,6 @@ test('linked from the landing footer, the FAQ and the sign-up form', async ({ pa
   const privacyLinks = page.locator('footer').getByRole('link', { name: 'Privacy policy', exact: true })
   await expect(privacyLinks).toHaveCount(1)
   await expect(privacyLinks).toHaveAttribute('href', '/privacy')
-  await expect(page.locator('footer').getByRole('link', { name: 'Privacy Policy', exact: true })).toHaveAttribute('href', '/privacy')
 
   const safe = page.locator('#faq summary').filter({ hasText: 'Is my data safe?' })
   await safe.scrollIntoViewIfNeeded()
