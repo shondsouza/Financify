@@ -140,6 +140,10 @@ export default function PrivacyPage() {
                 <li>Telegram: the chat ID and username of the Telegram account you connect.</li>
                 <li>Calendar link: a private token for your Apple, Outlook or other calendar subscription.</li>
               </ul>
+              <p><strong>Payments</strong></p>
+              <ul>
+                <li>None. Financify is free and open source and takes no payment, so we don't collect card, UPI or bank details.</li>
+              </ul>
               <p><strong>Technical data</strong></p>
               <ul>
                 <li>Standard server logs kept by our hosting and database providers, such as IP address, browser type and the time of requests, used for security and fixing problems.</li>

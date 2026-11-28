@@ -81,6 +81,48 @@ test('create an event with an end time, then Map, Share, Calendar and delete', a
   await expect.poll(() => hookCalls.find((c) => c.action === 'delete' && c.eventId === ev.id)).toBeTruthy()
 })
 
+test('the pencil opens the created event and saves the edit', async ({ page }) => {
+  const s = await adminSession()
+  const at = new Date(Date.now() + 21 * 86400000)
+  at.setHours(10, 0, 0, 0)
+  const title = `${TITLE} edit`
+  const { error } = await s.db.from('events').insert({
+    title, client: 'Test Client', eventType: 'Wedding', eventDate: at.toISOString(),
+    endDate: new Date(at.getTime() + 8.5 * 3600000).toISOString(),
+    location: LOCATION, staffNeeded: 5, createdBy: 'admin-1', org_id: s.orgId, status: 'open',
+  })
+  if (error) throw new Error(error.message)
+
+  await loginAsAdmin(page)
+  await openTab(page, 'Events')
+  const card = page.locator('.lg-rise').filter({ hasText: title }).first()
+  await card.getByRole('button', { name: `Edit ${title}` }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Edit event' })).toBeVisible()
+  await expect(page.locator('#title')).toHaveValue(title)
+  await expect(page.locator('#client')).toHaveValue('Test Client')
+  await expect(page.locator('#location')).toHaveValue(LOCATION)
+  await expect(page.locator('#staffNeeded')).toHaveValue('5')
+  await expect(page.locator('#eventDate')).not.toContainText('Pick event date')
+  await expect(page.locator('#endDate')).not.toContainText('Pick end time')
+
+  const next = `${title} updated`
+  await page.locator('#title').fill(next)
+  await page.locator('#location').fill('City Hall, Mangalore')
+  await page.locator('#staffNeeded').fill('8')
+  await dialog.locator('button[type=submit]').click()
+  await expect(page.locator('#title')).toHaveCount(0)
+
+  const updated = page.locator('.lg-rise').filter({ hasText: next }).first()
+  await expect(updated).toBeVisible()
+  await expect(updated).toContainText('City Hall, Mangalore')
+  await expect(updated).toContainText('0 / 8')
+
+  const { data: ev } = await s.db.from('events').select('title, location, staffNeeded, eventType, client, eventDate, endDate').eq('title', next).single()
+  expect(ev).toMatchObject({ title: next, location: 'City Hall, Mangalore', staffNeeded: 8, eventType: 'Wedding', client: 'Test Client' })
+  expect(new Date(ev.endDate) - new Date(ev.eventDate)).toBe(8.5 * 3600000)
+})
+
 test('end time before start is rejected', async ({ page }) => {
   await loginAsAdmin(page)
   await page.getByRole('button', { name: 'Add New' }).click()

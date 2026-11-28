@@ -104,13 +104,15 @@ export default function UserManagement() {
 
   const shareText = (url) => `You've been added to our team on Financify. Open this link (or go to ${typeof window !== 'undefined' ? window.location.origin : ''} and enter your email) to create your password: ${url}`
 
-  const active = members.filter((m) => m.isActive).length
-  const leaders = members.filter((m) => m.orgRole === 'team_leader').length
+  // The business owner is not part of the team roster.
+  const roster = members.filter((m) => m.orgRole !== 'owner')
+  const active = roster.filter((m) => m.isActive).length
+  const leaders = roster.filter((m) => m.orgRole === 'team_leader').length
 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatTile icon={Users} label="Members" value={members.length} />
+        <StatTile icon={Users} label="Members" value={roster.length} />
         <StatTile icon={UserCheck} label="Active" value={active} />
         <StatTile icon={Crown} label="Team leaders" value={leaders} />
         <StatTile icon={Hourglass} label="Waiting for login" value={invites.length} />
@@ -205,24 +207,23 @@ export default function UserManagement() {
       <SectionCard
         icon={Users}
         title="Members"
-        description={`${members.length} people in this business`}
+        description={`${roster.length} ${roster.length === 1 ? 'person' : 'people'} in this business`}
         action={
           <Button variant="outline" size="sm" onClick={load} disabled={loading}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
           </Button>
         }
       >
-        {loading && members.length === 0 ? (
+        {loading && roster.length === 0 ? (
           <div className="space-y-2.5">
             {Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-muted" />)}
           </div>
-        ) : members.length === 0 ? (
+        ) : roster.length === 0 ? (
           <EmptyState icon={Users} title="No members yet" text="Add someone above to get started." />
         ) : (
           <ul className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
-            {members.map((m) => {
+            {roster.map((m) => {
               const isSelf = m.id === me.id
-              const isOwner = m.orgRole === 'owner'
               return (
                 <li key={m.id} className={`flex min-w-0 items-center gap-3 rounded-2xl border border-border p-3 ${m.isActive ? '' : 'opacity-70'}`}>
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-forest text-sm font-semibold text-blue-200">
@@ -239,7 +240,7 @@ export default function UserManagement() {
                     </div>
                     <p className="truncate text-xs text-muted-foreground">{m.email}{m.phone ? ` · ${m.phone}` : ''}</p>
                   </div>
-                  {!isSelf && !isOwner && (
+                  {!isSelf && (
                     <Button size="sm" variant="ghost" disabled={busyId === m.id} onClick={() => toggleActive(m)}
                       className={m.isActive ? 'text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400' : ''}>
                       {busyId === m.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : m.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
