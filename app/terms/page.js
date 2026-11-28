@@ -1,7 +1,6 @@
 // Terms of Use for the whole Financify service: businesses and roles, events, calendar,
 // hours, wages, exports, UPI records, chat, alerts, integrations, pricing and
-// account deletion. Financify is free for now (lib/plans.js BILLING_ENABLED is off);
-// if paid plans come back, rewrite the "Price and plans" section first.
+// account deletion. Financify is free and open source: no plans, trials or limits.
 // NOTE for the owner: a plain-language starting point, not legal advice. Have a lawyer
 // review it (especially billing, disclaimers, liability and governing law) before
 // relying on it, and set NEXT_PUBLIC_SUPPORT_EMAIL so people have a way to reach you.
@@ -24,7 +23,7 @@ const SECTIONS = [
   { id: 'businesses', title: 'Businesses, roles and invitations' },
   { id: 'data', title: 'Your data and content' },
   { id: 'wages', title: 'Hours, wages and payments' },
-  { id: 'billing', title: 'Price and plans' },
+  { id: 'billing', title: 'Price and source code' },
   { id: 'integrations', title: 'Connected apps' },
   { id: 'chat', title: 'Chat and acceptable use' },
   { id: 'privacy', title: 'Privacy and security' },
@@ -86,7 +85,7 @@ export default function TermsPage() {
             <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-600 dark:text-slate-300">
               <li>These terms apply to the whole product: events, people, calendars, hours, wages, chat, alerts, exports and connected apps.</li>
               <li>Your business owns its data. We only use it to run Financify for you.</li>
-              <li>Financify is free right now for businesses and team leaders, with every feature included.</li>
+              <li>Financify is free and open source for businesses and team leaders, with every feature included.</li>
               <li>Financify works out wages, but it doesn't send money. Check amounts before you pay.</li>
               <li>Don't misuse the service or try to reach another business's data. You can leave a business or delete your account from Settings at any time.</li>
             </ul>
@@ -186,9 +185,10 @@ export default function TermsPage() {
 
             <S id="billing">
               <ul>
-                <li>Financify is <strong>free right now</strong>, for businesses and team leaders. Every feature is included, with no limits on team leaders, admins or events, and no card is needed.</li>
+                <li>Financify is <strong>free and open source</strong>, for businesses and team leaders. Every feature is included, with no plans, trials or limits on team leaders, admins or events, and no card is needed.</li>
                 <li>Financify does not take any payment from you: no subscription, card, UPI AutoPay or renewal charge.</li>
-                <li>If we ever introduce paid plans, we'll tell owners at least 30 days in advance. Nothing would be charged without you choosing a plan, and anything you've already created stays yours.</li>
+                <li>The source code is public on <a href="https://github.com/shondsouza/Financify" className="font-medium text-brand underline-offset-2 hover:underline" target="_blank" rel="noreferrer">GitHub</a> under the MIT License. That licence covers the code; these terms cover your use of the Financify service hosted by us.</li>
+                <li>If this ever changes, we'll tell owners at least 30 days in advance. Nothing would be charged without you choosing to pay, and anything you've already created stays yours.</li>
               </ul>
             </S>
 
@@ -251,7 +251,7 @@ export default function TermsPage() {
               <ul>
                 <li>We're always improving Financify, so features may be added, changed or removed. Features marked "coming soon" aren't promised by a date.</li>
                 <li>We aim to keep the service available, but it may sometimes be unavailable for maintenance or because of problems outside our control.</li>
-                <li>If we remove a major paid feature, we'll tell affected owners in advance.</li>
+                <li>If we remove a major feature, we'll tell affected owners in advance.</li>
               </ul>
             </S>
 

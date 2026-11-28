@@ -51,3 +51,12 @@ test('"See how it works" scrolls to the How it works steps, which match the prod
   // no live stopwatch: the app records entry and exit times
   await expect(how).not.toContainText(/\d\d:\d\d:\d\d/)
 })
+
+test('says it is free and open source, linking to the code', async ({ page }) => {
+  await page.goto('/')
+  const badge = page.locator('section').first().getByRole('link', { name: /Free & open source/ })
+  await expect(badge).toBeVisible()
+  await expect(badge).toHaveAttribute('href', 'https://github.com/shondsouza/Financify')
+  await expect(page.locator('footer').getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/shondsouza/Financify')
+  await expect(page.locator('body')).not.toContainText(/14-day|free trial|Financify Pro/i)
+})

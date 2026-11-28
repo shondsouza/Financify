@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { TimeTrackingForm } from "./time-tracking-form";
 import { DateChip, InfoChip, StatusPill } from "./tl-kit";
-import { ProBadge, usePlan } from "./billing";
 import { generateProfessionalWageSlip } from "@/utils/pdfWageSlipGenerator";
 import { generateSimpleWageSlip } from "@/utils/simplePdfGenerator";
 
@@ -137,7 +136,6 @@ export default function AssignmentTimeCard({
     }
   };
 
-  const { isPro, requirePro } = usePlan();
   const ev = assignment.events || assignment.event || {};
   const title = ev.title || assignment.eventTitle || "Event";
   const eventDate = ev.eventDate || assignment.eventDate;
@@ -191,8 +189,8 @@ export default function AssignmentTimeCard({
                 </Button>
               )}
               {logged && (
-                <Button size="sm" variant="outline" onClick={() => requirePro(handleGeneratePDF, "PDF wage slips")} disabled={loading}>
-                  <Download className="h-3.5 w-3.5" /> Wage slip{!isPro && <ProBadge />}
+                <Button size="sm" variant="outline" onClick={handleGeneratePDF} disabled={loading}>
+                  <Download className="h-3.5 w-3.5" /> Wage slip
                 </Button>
               )}
               <Button size="sm" variant="ghost" onClick={() => setShowDetailsModal(true)} aria-label="View details">

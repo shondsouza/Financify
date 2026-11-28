@@ -36,10 +36,16 @@ export function AppSidebar({ sections, activeTab, onSelect, user, avatarUrl, onC
   return (
     <div className="flex h-full w-full flex-col border-r border-black/5 bg-white px-4 py-5 text-foreground dark:border-white/10 dark:bg-[hsl(var(--sidebar-background))]">
       <div className="flex items-center justify-between px-2">
-        <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => { onSelect?.('overview'); onClose?.() }}
+          className="flex items-center gap-2.5 rounded-xl pr-2 transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+          aria-label="Financify: go to dashboard"
+          title="Go to dashboard"
+        >
           <img src="/logo/logo.png" alt="" className="h-9 w-9 object-contain" />
           <span className="text-[18px] font-bold tracking-tight">Financify</span>
-        </div>
+        </button>
         {onClose && (
           <button
             className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-slate-100 dark:hover:bg-white/10 lg:hidden"

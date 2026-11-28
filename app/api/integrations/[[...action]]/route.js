@@ -31,13 +31,6 @@ const appOrigin = (request) => {
   const proto = request.headers.get('x-forwarded-proto') || (host?.startsWith('localhost') ? 'http' : 'https')
   return `${proto}://${host}`
 }
-// Pro features follow the plan of the business the caller is working in.
-async function requirePro(db) {
-  const { data } = await db.rpc('my_billing')
-  const row = Array.isArray(data) ? data[0] : data
-  if (row?.effective_plan && row.effective_plan !== 'free') return null
-  return json({ error: 'PLAN_LIMIT: This is a Pro feature. ' + (row?.is_admin ? 'Upgrade in Billing to use it.' : 'Ask your admin to upgrade to Financify Pro.') }, 402)
-}
 const googleRedirect = (request) => `${appOrigin(request)}/api/integrations/google/callback`
 
 export async function GET(request, { params }) {
@@ -86,8 +79,6 @@ export async function POST(request, { params }) {
   try {
     // ----- Google -----
     if (route === 'google/start') {
-      const blocked = await requirePro(db)
-      if (blocked) return blocked
       if (!configured().google) return json({ error: 'Google is not set up on the server yet (GOOGLE_CLIENT_SECRET missing).' }, 400)
       return json({ url: googleAuthUrl(googleRedirect(request), makeState({ uid })) })
     }
@@ -172,8 +163,6 @@ export async function POST(request, { params }) {
 
     // ----- Google Sheets export -----
     if (route === 'sheets/export') {
-      const blocked = await requirePro(db)
-      if (blocked) return blocked
       const { title, header, rows } = body
       if (!Array.isArray(header) || !Array.isArray(rows)) return json({ error: 'header and rows required' }, 400)
       if (rows.length > 20000) return json({ error: 'Too many rows' }, 400)
