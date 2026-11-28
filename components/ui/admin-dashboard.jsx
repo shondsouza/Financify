@@ -1,7 +1,15 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { dbOperations } from '@/lib/supabase'
+import { CalendarDays, FileSpreadsheet, IndianRupee, Loader2, Plug } from 'lucide-react'
+import { CalendarView } from './calendar-view'
+import { IntegrationsPage } from './integrations-page'
+import { EventLinks, WhatsAppIcon } from './event-links'
+import { UpiPayDialog } from './upi-pay-dialog'
+import { DateTimePicker } from './date-time-picker'
+import { assignmentShareText, downloadCsv, exportToGoogleSheets, whatsappUrl } from '@/lib/integrationsClient'
+import { notifyEventChange } from '@/lib/integrationsClient'
 import { toast } from '@/hooks/use-toast'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,9 +30,12 @@ import {
   Filter, Download, RefreshCw, BarChart3, PieChart, Search,
   Zap, Target, Award, Activity, Play, Square, Menu, X,
   Home, Settings, Bell, ChevronRight, ArrowUp, ArrowDown, MessageSquare,
-  User, Mail, Phone, Save, Moon, Sun, Globe
+  User, Mail, Phone, Save, Moon, Sun, Globe, FileText, Wallet, ArrowUpRight,
+  Briefcase, Heart, Hotel, Mic, UtensilsCrossed, Sparkles, LogOut,
+  LayoutGrid, MoreVertical, ExternalLink, Trash2
 } from 'lucide-react'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart as RechartsPieChart, Cell, AreaChart, Area, Pie } from 'recharts'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart as RechartsPieChart, Cell, AreaChart, Area, Pie, ReferenceLine, ReferenceDot } from 'recharts'
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar'
 import NotificationBanner from './notification-banner'
 import TimeManagementDashboard from './time-management-dashboard'
@@ -33,8 +44,53 @@ import { generateSimpleWageSlip } from '@/utils/simplePdfGenerator'
 import { generateMonthlyReport } from '@/utils/pdfMonthlyReportGenerator'
 import ChatPage from '../../features/chat/simple/ChatPage'
 import UserManagement from './user-management'
+import { DashboardHeader } from './dashboard-header'
+import { AppSidebar } from './app-sidebar'
+import { AccountSection } from './account-settings'
+import { SettingsLayout } from './settings-layout'
+import { ShieldCheck } from 'lucide-react'
+import useUnreadChatCount, { useUnreadTitle } from '../../features/chat/simple/useUnreadChatCount'
+import { DateChip, EmptyState as KitEmpty, FieldBox, IconTile, InfoChip, Segmented, SectionCard, SettingRow, StatTile, StatusPill } from './tl-kit'
+import { applyTheme, useTheme } from './theme-toggle'
+import { LeaveBusinessCard } from './business-access'
+import { BillingPage, PlanProvider, ProBadge, usePlan } from './billing'
+import { cleanPlanError, isPlanLimitError } from '@/lib/plans'
+import { Crown } from 'lucide-react'
+const PlanConsumer = ({ children }) => children(usePlan())
+import { CalendarClock, Check, CircleDollarSign, Type } from 'lucide-react'
+import { GlassStat, GlassIcon, GlassTooltip, PageTitle, EmptyState, Tile3D, ACCENTS, GREEN_SCALE, inr, inrCompact } from './glass'
 
-export default function AdminDashboard() {
+const EVENT_TYPE_STYLE = {
+  'corporate event': { icon: Briefcase, accent: 'indigo' },
+  wedding: { icon: Heart, accent: 'rose' },
+  'hotel service': { icon: Hotel, accent: 'amber' },
+  catering: { icon: UtensilsCrossed, accent: 'emerald' },
+  conference: { icon: Mic, accent: 'violet' },
+}
+const eventTypeIcon = (type) => EVENT_TYPE_STYLE[type?.toLowerCase?.()]?.icon || Sparkles
+const eventTypeAccent = (type) => EVENT_TYPE_STYLE[type?.toLowerCase?.()]?.accent || 'sky'
+const formatShortDate = (d) => {
+  if (!d) return 'No date'
+  const date = new Date(d)
+  return isNaN(date) ? 'No date' : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+// Dark value bubble pinned above the chart's peak point (as in the reference design).
+function PeakLabel({ viewBox, value }) {
+  if (!viewBox) return null
+  const { x, y } = viewBox
+  const w = Math.max(48, String(value).length * 7 + 18)
+  return (
+    <g>
+      <rect x={x - w / 2} y={y - 36} width={w} height={24} rx={12} fill="hsl(var(--foreground))" />
+      <text x={x} y={y - 20} textAnchor="middle" fill="hsl(var(--background))" fontSize={11} fontWeight={700}>{value}</text>
+    </g>
+  )
+}
+
+
+export default function AdminDashboard({ onLogout, workspace } = {}) {
+  const theme = useTheme()
   // Get user from localStorage or use default admin user
   const [user, setUser] = useState(null)
   
@@ -52,7 +108,7 @@ export default function AdminDashboard() {
         })
       } else {
         // Fallback to default admin user if not logged in
-        const defaultUser = { id: 'admin-1', name: 'System Admin', email: 'admin@company.com', role: 'admin' }
+        const defaultUser = { id: 'admin-1', name: 'System Admin', email: 'admin@financify.com', role: 'admin' }
         setUser(defaultUser)
         setProfileData({
           name: defaultUser.name || '',
@@ -63,7 +119,7 @@ export default function AdminDashboard() {
     } catch (err) {
       console.warn('Failed to load user from localStorage:', err)
       // Fallback to default admin user
-      const defaultUser = { id: 'admin-1', name: 'System Admin', email: 'admin@company.com', role: 'admin' }
+      const defaultUser = { id: 'admin-1', name: 'System Admin', email: 'admin@financify.com', role: 'admin' }
       setUser(defaultUser)
       setProfileData({
         name: defaultUser.name || '',
@@ -104,16 +160,6 @@ export default function AdminDashboard() {
     }
   }, [])
 
-  const [stats, setStats] = useState({
-    totalEvents: 24,
-    openEvents: 8,
-    totalRevenue: 480000,
-    totalWages: 168000,
-    totalHours: 672,
-    activeAssignments: 12,
-    activeTeamLeaders: 15,
-    completionRate: 94
-  })
   
   const [events, setEvents] = useState([])
   const [fetching, setFetching] = useState(true)
@@ -122,7 +168,16 @@ export default function AdminDashboard() {
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [eventResponses, setEventResponses] = useState([])
-  const [activeTab, setActiveTab] = useState('overview')
+  const [activeTab, setActiveTab] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab')) || 'overview')
+  const unreadChats = useUnreadChatCount(user?.id)
+  useUnreadTitle(unreadChats)
+  // Keep the open tab in the URL (?tab=chat) so a refresh stays on the same screen.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (activeTab === 'overview') url.searchParams.delete('tab')
+    else url.searchParams.set('tab', activeTab)
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url)
+  }, [activeTab])
   const [wageSettings, setWageSettings] = useState({ basePay: 350, standardHours: 7, overtimeRate: 50 })
   const [savingWage, setSavingWage] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -142,11 +197,9 @@ export default function AdminDashboard() {
     pushNotifications: true,
     eventReminders: true,
     earningsAlerts: true,
-    theme: 'light',
     language: 'en'
   })
   const [savingProfile, setSavingProfile] = useState(false)
-  const [savingPreferences, setSavingPreferences] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [profileSuccess, setProfileSuccess] = useState('')
 
@@ -156,6 +209,7 @@ export default function AdminDashboard() {
     client: '',
     eventType: '',
     eventDate: '',
+    endDate: '',
     location: '',
     staffNeeded: '',
     expectedRevenue: '',
@@ -168,23 +222,28 @@ export default function AdminDashboard() {
   // Fetch from Supabase
   const refetchEvents = async () => {
     setFetching(true)
-    const { data, error } = await dbOperations.getEvents()
-    if (error) {
-      console.error('Failed to fetch events:', error)
-    } else {
-      const eventsData = data || []
-      setEvents(eventsData)
-      
-      // Save to localStorage for team leader dashboard sync
-      try {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('admin_events', JSON.stringify(eventsData))
+    try {
+      const { data, error } = await dbOperations.getEvents()
+      if (error) {
+        console.error('Failed to fetch events:', error)
+      } else {
+        const eventsData = data || []
+        setEvents(eventsData)
+
+        // Save to localStorage for team leader dashboard sync
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('admin_events', JSON.stringify(eventsData))
+          }
+        } catch (err) {
+          console.warn('Failed to save events to localStorage:', err)
         }
-      } catch (err) {
-        console.warn('Failed to save events to localStorage:', err)
       }
+    } catch (err) {
+      console.error('Failed to fetch events:', err)
+    } finally {
+      setFetching(false)
     }
-    setFetching(false)
   }
   useEffect(() => {
     refetchEvents()
@@ -224,32 +283,93 @@ export default function AdminDashboard() {
     }
   }, [events.length])
 
-  // Mock chart data
-  const revenueData = [
-    { month: 'Jan', revenue: 320000, expenses: 180000 },
-    { month: 'Feb', revenue: 420000, expenses: 220000 },
-    { month: 'Mar', revenue: 480000, expenses: 250000 },
-    { month: 'Apr', revenue: 380000, expenses: 190000 },
-    { month: 'May', revenue: 520000, expenses: 270000 },
-    { month: 'Jun', revenue: 600000, expenses: 310000 }
-    ]
+  // ---- Real dashboard numbers, derived from events + their assignments ----
+  const num = (v) => parseFloat(v) || 0
+  const allAssignments = useMemo(
+    () => events.flatMap((e) => (e.assignments || []).map((a) => ({ ...a, _event: e }))),
+    [events]
+  )
 
-  const eventTypeData = [
-    { name: 'Corporate Events', value: 35, color: '#3B82F6' },
-    { name: 'Weddings', value: 28, color: '#10B981' },
-    { name: 'Hotel Services', value: 22, color: '#F59E0B' },
-    { name: 'Conferences', value: 15, color: '#8B5CF6' }
-  ]
+  const stats = useMemo(() => {
+    const wageOf = (a) => num(a.totalWage) + num(a.commission)
+    const done = allAssignments.filter((a) => a.status === 'completed' || a.status === 'paid')
+    const staffed = events.filter((e) => e.status !== 'open' || (e.assignments || []).length > 0)
+    return {
+      totalEvents: events.length,
+      openEvents: events.filter((e) => e.status === 'open').length,
+      staffedEvents: staffed.length,
+      totalRevenue: events.reduce((sum, e) => sum + num(e.expectedRevenue), 0),
+      totalWages: allAssignments.reduce((sum, a) => sum + wageOf(a), 0),
+      totalHours: allAssignments.reduce((sum, a) => sum + (num(a.actualHours) || num(a.assignedHours)), 0),
+      activeAssignments: allAssignments.filter((a) => a.status !== 'paid').length,
+      completionRate: allAssignments.length ? Math.round((done.length / allAssignments.length) * 100) : 0,
+    }
+  }, [events, allAssignments])
 
-  const staffUtilizationData = [
-    { date: '2024-03-01', utilization: 85 },
-    { date: '2024-03-02', utilization: 92 },
-    { date: '2024-03-03', utilization: 78 },
-    { date: '2024-03-04', utilization: 95 },
-    { date: '2024-03-05', utilization: 88 },
-    { date: '2024-03-06', utilization: 91 },
-    { date: '2024-03-07', utilization: 87 }
-  ]
+  // Cash flow: 6 months ending at the latest month that has events (or this month)
+  const revenueData = useMemo(() => {
+    const monthKey = (d) => `${d.getFullYear()}-${d.getMonth()}`
+    const hasMoney = (e) => num(e.expectedRevenue) > 0 || (e.assignments || []).some((a) => num(a.totalWage) + num(a.commission) > 0)
+    const dated = events.filter(hasMoney).map((e) => new Date(e.eventDate)).filter((d) => !isNaN(d))
+    const now = new Date()
+    const latest = dated.length ? new Date(Math.max(...dated)) : now
+    const end = latest > now ? now : latest
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(end.getFullYear(), end.getMonth() - 5 + i, 1)
+      return { key: monthKey(d), month: d.toLocaleDateString('en-IN', { month: 'short' }), label: d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }), revenue: 0, expenses: 0 }
+    })
+    const byKey = Object.fromEntries(months.map((m) => [m.key, m]))
+    events.forEach((e) => {
+      const d = new Date(e.eventDate)
+      const bucket = !isNaN(d) && byKey[monthKey(d)]
+      if (!bucket) return
+      bucket.revenue += num(e.expectedRevenue)
+      bucket.expenses += (e.assignments || []).reduce((s, a) => s + num(a.totalWage) + num(a.commission), 0)
+    })
+    return months
+  }, [events])
+
+  const revenueDelta = useMemo(() => {
+    const [prev, last] = revenueData.slice(-2).map((m) => m.revenue)
+    return prev > 0 ? Math.round(((last - prev) / prev) * 100) : undefined
+  }, [revenueData])
+
+  // Event mix: share of events by type
+  const eventTypeData = useMemo(() => {
+    const counts = {}
+    events.forEach((e) => {
+      const t = e.eventType || 'Other'
+      counts[t] = (counts[t] || 0) + 1
+    })
+    const total = events.length || 1
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count]) => ({
+        name,
+        count,
+        value: Math.round((count / total) * 100),
+        color: ACCENTS[eventTypeAccent(name)]?.hex || '#3b82f6',
+      }))
+  }, [events])
+
+  // Staffing coverage for the 7 most recent events: staff assigned vs staff needed
+  const staffUtilizationData = useMemo(
+    () =>
+      [...events]
+        .filter((e) => num(e.staffNeeded) > 0)
+        .sort((a, b) => new Date(b.eventDate || 0) - new Date(a.eventDate || 0))
+        .slice(0, 7)
+        .reverse()
+        .map((e) => {
+          const assigned = (e.assignments || []).reduce((s, a) => s + num(a.staffAssigned), 0)
+          return {
+            date: e.eventDate,
+            name: e.title,
+            utilization: Math.min(100, Math.round((assigned / num(e.staffNeeded)) * 100)),
+          }
+        }),
+    [events]
+  )
 
   // Fetch real team leader performance data (overall/all-time)
   const fetchTeamLeaderPerformance = async () => {
@@ -310,6 +430,7 @@ export default function AdminDashboard() {
               events: assignments.length,
               rating: Math.round(rating * 10) / 10, // Round to 1 decimal
               earnings: totalEarnings,
+              hours: assignments.reduce((sum, a) => sum + (parseFloat(a.actualHours) || parseFloat(a.assignedHours) || 0), 0),
               completed: completedAssignments.length,
               completionRate: Math.round(completionRate)
             }
@@ -356,6 +477,9 @@ export default function AdminDashboard() {
     if (formData.eventDate && new Date(formData.eventDate) <= new Date()) {
       errors.eventDate = 'Event date must be in the future'
     }
+    if (formData.endDate && formData.eventDate && new Date(formData.endDate) <= new Date(formData.eventDate)) {
+      errors.endDate = 'End time must be after the start'
+    }
 
     setFormErrors(errors)
     return Object.keys(errors).length === 0
@@ -371,41 +495,34 @@ export default function AdminDashboard() {
     setLoading(true)
     
     try {
-      // Ensure admin user exists before creating event
-      const { data: adminUser, error: adminError } = await dbOperations.ensureAdminUser()
-      if (adminError) {
-        console.error('Failed to ensure admin user:', adminError)
-        console.error('Failed to create event:', adminError.message || 'Admin user setup failed')
-        return
-      }
-
       console.log('Creating event with payload:', formData)
       const payload = {
         title: formData.title.trim(),
         client: formData.client.trim(),
         eventType: formData.eventType,
         eventDate: new Date(formData.eventDate).toISOString(),
+        endDate: formData.endDate ? new Date(formData.endDate).toISOString() : null,
         location: formData.location.trim(),
         staffNeeded: parseInt(formData.staffNeeded, 10),
         expectedRevenue: formData.expectedRevenue ? parseInt(formData.expectedRevenue, 10) : null,
         budgetAllocated: formData.budgetAllocated ? parseInt(formData.budgetAllocated, 10) : null,
         requirements: formData.requirements.trim(),
         status: 'open',
-        createdBy: adminUser?.id || 'admin-1'
+        createdBy: user?.id
       }
       console.log('Calling dbOperations.createEvent with:', payload)
       const { data, error } = await dbOperations.createEvent(payload)
       console.log('Create event result:', { data, error })
       if (error) {
         console.error('Failed to create event:', error)
-        console.error('Failed to create event:', error.message || 'Unknown error')
+        setFormErrors({ _form: isPlanLimitError(error.message) ? cleanPlanError(error.message) : (error.message || 'Could not create the event. Please try again.'), _plan: isPlanLimitError(error.message) })
       } else {
         const updatedEvents = [data, ...events]
         setEvents(updatedEvents)
         setShowCreateForm(false)
         resetForm()
-        // Update stats optimistically
-        setStats(prev => ({ ...prev, totalEvents: prev.totalEvents + 1, openEvents: prev.openEvents + 1 }))
+        // connected calendars + Telegram/email alerts to team leaders
+        notifyEventChange(data.id, { notify: 'new-event' })
         
         // Save to localStorage for team leader dashboard sync
         try {
@@ -431,6 +548,7 @@ export default function AdminDashboard() {
         client: '',
         eventType: '',
         eventDate: '',
+        endDate: '',
         location: '',
         staffNeeded: '',
         expectedRevenue: '',
@@ -469,6 +587,9 @@ export default function AdminDashboard() {
         throw new Error(errorData.error || 'Failed to create assignment')
       }
 
+      // assigned team leader's calendar + Telegram/email alert
+      notifyEventChange(eventId, { notify: 'assigned', teamLeaderId })
+
       // Update local state
       const updatedEvents = events.map(event => 
         event.id === eventId 
@@ -490,12 +611,6 @@ export default function AdminDashboard() {
         console.warn('Failed to save events to localStorage:', err)
       }
       
-      // Update stats
-      setStats(prev => ({
-        ...prev,
-        openEvents: prev.openEvents - 1,
-        activeAssignments: prev.activeAssignments + 1
-      }))
     } catch (error) {
       console.error('Failed to create assignment:', error)
     }
@@ -516,21 +631,12 @@ export default function AdminDashboard() {
         return
       }
 
+      // remove it from connected calendars
+      notifyEventChange(eventId, { action: 'delete' })
+
       // Remove event from local state
       const updatedEvents = events.filter(event => event.id !== eventId)
       setEvents(updatedEvents)
-      
-      // Update stats
-      const deletedEvent = events.find(event => event.id === eventId)
-      if (deletedEvent) {
-        setStats(prev => ({
-          ...prev,
-          totalEvents: prev.totalEvents - 1,
-          openEvents: deletedEvent.status === 'open' ? prev.openEvents - 1 : prev.openEvents,
-          activeAssignments: deletedEvent.status === 'assigned' ? prev.activeAssignments - 1 : prev.activeAssignments
-        }))
-      }
-      
       // Save to localStorage for team leader dashboard sync
       try {
         if (typeof window !== 'undefined') {
@@ -565,20 +671,78 @@ export default function AdminDashboard() {
     }
   }
 
+  const saveProfile = async () => {
+    setSavingProfile(true)
+    setProfileError('')
+    setProfileSuccess('')
+    try {
+      const response = await fetch(`/api/users/${user?.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: profileData.name, phone: profileData.phone })
+      })
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.error || 'Failed to update profile')
+      }
+      const updatedUser = await response.json()
+      setUser({ ...user, ...updatedUser })
+      localStorage.setItem('currentUser', JSON.stringify({ ...user, ...updatedUser }))
+      setProfileSuccess('Profile updated successfully!')
+      setTimeout(() => setProfileSuccess(''), 3000)
+    } catch (error) {
+      console.error('Profile update error:', error)
+      setProfileError(error.message || 'Failed to update profile. Please try again.')
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
+  const updatePreference = (key, value) => {
+    const next = { ...preferences, [key]: value }
+    setPreferences(next)
+    try {
+      localStorage.setItem(`preferences_${user?.id}`, JSON.stringify(next))
+    } catch (_) {}
+  }
+
+  const saveWageSettings = async () => {
+    setSavingWage(true)
+    try {
+      const response = await fetch('/api/wage-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          basePay: parseFloat(wageSettings.basePay),
+          standardHours: parseFloat(wageSettings.standardHours),
+          overtimeRate: parseFloat(wageSettings.overtimeRate)
+        })
+      })
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}))
+        throw new Error(err.error || '')
+      }
+      toast({ title: 'Wage rules saved', duration: 3000 })
+    } catch (e) {
+      toast({ title: 'Could not save wage rules', description: isPlanLimitError(e.message) ? cleanPlanError(e.message) : 'Please try again.', variant: 'destructive', duration: 5000 })
+    } finally {
+      setSavingWage(false)
+    }
+  }
+
   const getStatusBadge = (status) => {
     const statusConfig = {
-      open: { variant: 'outline', icon: Clock, text: 'Open', className: 'text-blue-700 bg-blue-50 border-blue-200 hover:bg-blue-100' },
-      assigned: { variant: 'default', icon: Users, text: 'Assigned', className: 'text-green-700 bg-green-100 border-green-200 hover:bg-green-200' },
-      completed: { variant: 'default', icon: CheckCircle, text: 'Completed', className: 'text-purple-700 bg-purple-100 border-purple-200 hover:bg-purple-200' },
-      cancelled: { variant: 'destructive', icon: XCircle, text: 'Cancelled', className: 'text-red-700 bg-red-100 border-red-200 hover:bg-red-200' }
+      open: { variant: 'outline', icon: Clock, text: 'Open', className: 'text-sky-700 bg-sky-500/10 border-transparent hover:bg-sky-500/10 dark:text-sky-300' },
+      assigned: { variant: 'default', icon: Users, text: 'Assigned', className: 'text-amber-700 bg-amber-500/10 border-transparent hover:bg-amber-500/10 dark:text-amber-300' },
+      completed: { variant: 'default', icon: CheckCircle, text: 'Completed', className: 'text-emerald-700 bg-emerald-500/10 border-transparent hover:bg-emerald-500/10 dark:text-emerald-300' },
+      cancelled: { variant: 'destructive', icon: XCircle, text: 'Cancelled', className: 'text-rose-700 bg-rose-500/10 border-transparent hover:bg-rose-500/10 dark:text-rose-300' }
     }
     
     const config = statusConfig[status] || statusConfig.open
     const Icon = config.icon
     
     return (
-      <Badge className={`${config.className} flex items-center gap-1 font-medium px-3 py-1 transition-colors`}>
-        <Icon className="h-3 w-3" />
+      <Badge className={`${config.className} inline-flex w-fit items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold shadow-none`}>
         {config.text}
       </Badge>
     )
@@ -605,446 +769,569 @@ export default function AdminDashboard() {
     }
   }, [])
 
+  const netProfit = (stats.totalRevenue || 0) - (stats.totalWages || 0)
+  const profitMargin = stats.totalRevenue ? Math.round((netProfit / stats.totalRevenue) * 100) : 0
+  const avgUtilization = staffUtilizationData.length
+    ? Math.round(staffUtilizationData.reduce((sum, d) => sum + d.utilization, 0) / staffUtilizationData.length)
+    : 0
+  const recentEvents = [...events]
+    .sort((a, b) => new Date(b.eventDate || 0) - new Date(a.eventDate || 0))
+    .slice(0, 6)
+
+  const tabMeta = {
+    overview: { title: 'Overview', subtitle: null },
+    events: { title: 'Events', subtitle: 'Create, review and staff your events' },
+    calendar: { title: 'Calendar', subtitle: 'Current and upcoming events, synced to Google Calendar' },
+    assignments: { title: 'Assignments', subtitle: 'Staff allocations and wage breakdowns' },
+    'time-management': { title: 'Time Management', subtitle: 'Shift logs and hours worked' },
+    'user-management': { title: 'Team', subtitle: 'Invite team leaders and manage members' },
+    chat: { title: 'Chat', subtitle: 'Talk to your team leaders' },
+    integrations: { title: 'Integrations', subtitle: 'Calendars, alerts, payments and exports' },
+    settings: { title: 'Settings', subtitle: 'Profile, preferences and wage rules' },
+    billing: { title: 'Billing', subtitle: 'Your plan, usage and payments' },
+  }
+
+  const handleMonthlyReport = async () => {
+    const monthData = {
+      monthYear: new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long' }),
+      totalEvents: stats.totalEvents,
+      totalRevenue: stats.totalRevenue,
+      totalWages: stats.totalWages,
+      events: events.slice(0, 5).map(event => ({
+        title: event.title,
+        client: event.client,
+        eventDate: event.eventDate,
+        staffCount: event.staffNeeded,
+        revenue: event.expectedRevenue || 0,
+        wages: (event.assignments || []).reduce((s, a) => s + num(a.totalWage) + num(a.commission), 0)
+      })),
+      teamLeaders: teamLeaderPerformance.map(l => ({
+        name: l.name,
+        eventsAssigned: l.events,
+        totalHours: l.hours || 0,
+        totalEarnings: l.earnings,
+        avgRating: l.rating,
+        efficiency: l.completionRate >= 90 ? 'Excellent' : l.completionRate >= 70 ? 'Good' : 'Needs attention'
+      }))
+    }
+    await generateMonthlyReport(monthData)
+  }
+
+  const firstName = user?.name?.split(' ')[0] || 'there'
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const avgMonthlyRevenue = Math.round(revenueData.reduce((s, m) => s + m.revenue, 0) / (revenueData.length || 1))
+  const [recentQuery, setRecentQuery] = useState('')
+  const tableEvents = recentEvents.length
+    ? [...events]
+        .sort((a, b) => new Date(b.eventDate || 0) - new Date(a.eventDate || 0))
+        .filter((e) => !recentQuery || `${e.title} ${e.client} ${e.location}`.toLowerCase().includes(recentQuery.toLowerCase()))
+        .slice(0, 6)
+    : []
+  const peakMonth = revenueData.reduce((best, m) => (m.revenue > (best?.revenue ?? 0) ? m : best), null)
+  const chartGrid = 'hsl(var(--border))'
+  const chartTick = { fontSize: 12, fill: 'hsl(var(--muted-foreground))' }
+
   return (
-    <div className="flex h-screen bg-gray-50">
+    <PlanProvider onOpenBilling={() => setActiveTab('billing')}>
+    <div className="relative min-h-screen">
       {/* Notification Banner - Hide when on settings tab */}
       {activeTab !== 'settings' && <NotificationBanner events={events} />}
-      
+
       {/* Mobile Sidebar Overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div 
-            className="fixed inset-0 bg-black bg-opacity-50 transition-opacity" 
-            onClick={() => setSidebarOpen(false)} 
-          />
-          <div className="fixed left-0 top-0 h-full w-64 bg-white shadow-xl transform transition-transform">
-            <SidebarContent setSidebarOpen={setSidebarOpen} activeTab={activeTab} setActiveTab={setActiveTab} />
+          <div className="fixed inset-0 bg-black/40 transition-opacity" onClick={() => setSidebarOpen(false)} />
+          <div className="fixed inset-y-0 left-0 w-72 animate-in slide-in-from-left-8 duration-300">
+            <SidebarContent unreadChats={unreadChats}
+              user={user}
+              setSidebarOpen={setSidebarOpen}
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              onReport={handleMonthlyReport}
+              workspace={workspace}
+            />
           </div>
         </div>
       )}
 
       {/* Desktop Sidebar */}
-      <div className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 lg:z-40">
-        <SidebarContent activeTab={activeTab} setActiveTab={setActiveTab} />
-      </div>
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-64">
+        <SidebarContent unreadChats={unreadChats} user={user} activeTab={activeTab} setActiveTab={setActiveTab} onReport={handleMonthlyReport} workspace={workspace} />
+      </aside>
 
-      {/* Main Content */}
-      <div className="flex flex-1 flex-col lg:pl-64">
-        {/* Mobile Header */}
-        <div className="lg:hidden bg-white border-b border-gray-200 px-4 py-3 sticky top-0 z-30">
-          <div className="flex items-center justify-between">
-            <Button variant="ghost" size="sm" onClick={() => setSidebarOpen(true)}>
-              <Menu className="h-5 w-5" />
-              <span className="sr-only">Open sidebar</span>
+      {/* Main column */}
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        <DashboardHeader
+          business={workspace?.memberships?.length > 1 ? workspace.memberships.find((m) => m.org_id === workspace.activeOrgId)?.org_name : null}
+          user={user}
+          onLogout={onLogout}
+          onMenuToggle={() => setSidebarOpen(true)}
+          menuBadge={unreadChats}
+          title={activeTab === 'overview' ? 'Admin Dashboard' : tabMeta[activeTab]?.title}
+          subtitle={activeTab === 'overview' ? `${greeting}, ${firstName} — here's your workforce at a glance` : tabMeta[activeTab]?.subtitle}
+          notifications={stats.openEvents}
+          searchValue={searchTerm}
+          onSearch={(v) => {
+            setSearchTerm(v)
+            if (v && activeTab !== 'events') setActiveTab('events')
+          }}
+          primaryAction={
+            <Button onClick={() => setShowCreateForm(true)} className="h-10">
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">Add New</span>
             </Button>
-            <h1 className="text-lg font-semibold">Admin Dashboard</h1>
-            <Button variant="ghost" size="sm">
-              <Bell className="h-5 w-5" />
-              <span className="sr-only">Notifications</span>
-            </Button>
-          </div>
-        </div>
+          }
+        />
 
-        {/* Main Content Area */}
-        <main className="flex-1 overflow-y-auto">
-          <div className="p-4 lg:p-8 space-y-6 lg:space-y-8 max-w-7xl">
-            {/* Welcome Section - Hide when on settings tab */}
-            {activeTab !== 'settings' && (
-              <>
-            {/* Welcome Section */}
-            <div className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-2xl p-6 lg:p-8 text-white shadow-xl">
-              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl lg:text-3xl font-bold mb-2">Welcome back, {user?.name}!</h1>
-                  <p className="text-blue-100 text-base lg:text-lg">Here's what's happening with your workforce today.</p>
-                </div>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                  <Button 
-                    onClick={() => setShowCreateForm(true)} 
-                    className="bg-white text-blue-600 hover:bg-blue-50 font-semibold shadow-lg transition-all hover:shadow-xl"
-                    size="lg"
-                  >
-                    <Plus className="h-5 w-5 mr-2" />
-                    Create Event
-                  </Button>
-                  <Button 
-                    variant="outline" 
-                    className="border-white/30 text-white bg-white/10 hover:bg-white hover:text-blue-600 transition-all backdrop-blur-sm"
-                    onClick={() => window.location.reload()}
-                  >
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                    Refresh
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-6">
-              <StatCard
-                title="Total Events"
-                value={stats.totalEvents}
-                subtitle={`${stats.openEvents} open`}
-                icon={Calendar}
-                color="blue"
-                progress={(stats.openEvents / stats.totalEvents) * 100}
-              />
-              <StatCard
-                title="Expected Revenue"
-                value={`₹${stats.totalRevenue?.toLocaleString('en-IN')}`}
-                subtitle="Total projected income"
-                icon={TrendingUp}
-                color="green"
-                trend={{ value: 12, isPositive: true }}
-              />
-              <StatCard
-                title="Total Wages"
-                value={`₹${stats.totalWages?.toLocaleString('en-IN')}`}
-                subtitle={`${stats.activeAssignments} active assignments`}
-                icon={Users}
-                color="purple"
-              />
-              <StatCard
-                title="Total Hours"
-                value={stats.totalHours}
-                subtitle="Hours worked this period"
-                icon={Clock}
-                color="orange"
-              />
-            </div>
-              </>
-            )}
-
+        <main className="flex-1 p-2 sm:p-3">
+          <div className="app-canvas landing-dots min-h-[calc(100vh-5.25rem)] rounded-[28px]">
+          <div className="mx-auto w-full max-w-[1440px] space-y-6 p-3 sm:p-5 lg:p-7">
             {/* Main Tabs Content */}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-              <div className="hidden">
-                <TabsList className="bg-white shadow-sm border rounded-lg p-1 h-12">
-                  <TabsTrigger value="overview">Overview</TabsTrigger>
-                  <TabsTrigger value="events">Events</TabsTrigger>
-                  <TabsTrigger value="assignments">Assignments</TabsTrigger>
-                  <TabsTrigger value="user-management">Team Leaders</TabsTrigger>
-                  <TabsTrigger value="chat">Chat</TabsTrigger>
-                </TabsList>
-              </div>
+              <TabsContent value="overview" className="mt-0 space-y-5">
+                {/* KPI row */}
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+                  <GlassStat
+                    highlight
+                    label="Net Profit"
+                    icon={Wallet}
+                    value={inr(netProfit)}
+                    footnote={`${profitMargin}% margin · revenue − wages`}
+                    onClick={handleMonthlyReport}
+                  />
+                  <GlassStat
+                    label="Expected Revenue"
+                    icon={TrendingUp}
+                    value={inr(stats.totalRevenue)}
+                    delta={revenueDelta}
+                    footnote={revenueDelta === undefined ? 'Across all events' : 'vs previous month'}
+                    style={{ animationDelay: '60ms' }}
+                  />
+                  <GlassStat
+                    label="Total Wages"
+                    icon={Users}
+                    value={inr(stats.totalWages)}
+                    footnote={`${allAssignments.length} assignments · ${stats.activeAssignments} unpaid`}
+                    onClick={() => setActiveTab('assignments')}
+                    style={{ animationDelay: '120ms' }}
+                  />
+                  <GlassStat
+                    label="Total Events"
+                    icon={Calendar}
+                    value={stats.totalEvents}
+                    footnote={`${stats.openEvents} open · ${stats.staffedEvents} staffed`}
+                    progress={stats.totalEvents ? (stats.staffedEvents / stats.totalEvents) * 100 : 0}
+                    onClick={() => setActiveTab('events')}
+                    style={{ animationDelay: '180ms' }}
+                  />
+                </div>
 
-              <TabsContent value="overview" className="space-y-6">
-                {/* Charts Section */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                  <Card className="shadow-lg border-0 hover:shadow-xl transition-shadow">
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <BarChart3 className="h-5 w-5 text-blue-600" />
-                        Revenue vs Expenses
-                      </CardTitle>
-                      <CardDescription>Monthly comparison of revenue and operational costs</CardDescription>
+                {/* Row 2: cash flow + event mix */}
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                  <Card className="lg-rise rounded-2xl xl:col-span-8">
+                    <CardHeader className="space-y-3 pb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <CardTitle className="flex items-center gap-2 text-[15px]">
+                          <BarChart3 className="h-4 w-4 text-muted-foreground" /> Cash Flow
+                        </CardTitle>
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground">
+                            <Calendar className="h-3.5 w-3.5" />
+                            {revenueData[0]?.label} – {revenueData[5]?.label}
+                          </span>
+                          <Button variant="outline" size="icon" className="h-8 w-8" onClick={handleMonthlyReport} title="Download monthly report">
+                            <Download className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-2">
+                          Avg. monthly revenue
+                          <span className="rounded-md bg-brand px-2 py-0.5 font-bold text-brand-foreground">{inrCompact(avgMonthlyRevenue)}</span>
+                        </span>
+                        <span>Wages paid <span className="font-semibold text-foreground">{inr(stats.totalWages)}</span></span>
+                      </div>
                     </CardHeader>
-                    <CardContent>
-                      <ResponsiveContainer width="100%" height={300}>
-                        <BarChart data={revenueData}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                          <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                          <YAxis tick={{ fontSize: 12 }} />
-                          <Tooltip 
-                            formatter={(value) => [`₹${value.toLocaleString('en-IN')}`, '']}
-                            labelFormatter={(label) => `Month: ${label}`}
+                    <CardContent className="pl-1 pr-2">
+                      <ResponsiveContainer width="100%" height={290}>
+                        <AreaChart data={revenueData} margin={{ top: 40, right: 32, left: 0, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="gRevenue" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.35} />
+                              <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.02} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid vertical={false} stroke={chartGrid} strokeDasharray="4 4" />
+                          <XAxis dataKey="month" axisLine={false} tickLine={false} tick={chartTick} dy={8} />
+                          <YAxis axisLine={false} tickLine={false} tick={chartTick} tickFormatter={inrCompact} width={56} />
+                          <Tooltip
+                            cursor={{ stroke: 'hsl(var(--foreground))', strokeWidth: 1, strokeDasharray: '4 4' }}
+                            content={<GlassTooltip formatter={(v) => inr(v)} labelFormatter={(m) => revenueData.find((x) => x.month === m)?.label || m} />}
                           />
-                          <Bar dataKey="revenue" fill="#3B82F6" name="Revenue" radius={[2, 2, 0, 0]} />
-                          <Bar dataKey="expenses" fill="#EF4444" name="Expenses" radius={[2, 2, 0, 0]} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </CardContent>
-                  </Card>
-
-                  <Card className="shadow-lg border-0 hover:shadow-xl transition-shadow">
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <PieChart className="h-5 w-5 text-green-600" />
-                        Event Distribution
-                      </CardTitle>
-                      <CardDescription>Breakdown by event type this quarter</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <ResponsiveContainer width="100%" height={300}>
-                        <RechartsPieChart>
-                          <Pie
-                            data={eventTypeData}
-                            cx="50%"
-                            cy="50%"
-                            outerRadius={80}
-                            dataKey="value"
-                            label={({ name, value }) => `${name}: ${value}%`}
-                            labelLine={false}
-                          >
-                            {eventTypeData.map((entry, index) => (
-                              <Cell key={`cell-${index}`} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip formatter={(value) => [`${value}%`, 'Percentage']} />
-                        </RechartsPieChart>
-                      </ResponsiveContainer>
-                    </CardContent>
-                  </Card>
-
-                  <Card className="shadow-lg border-0 hover:shadow-xl transition-shadow">
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <Activity className="h-5 w-5 text-purple-600" />
-                        Staff Utilization
-                      </CardTitle>
-                      <CardDescription>Daily staff utilization percentage</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <ResponsiveContainer width="100%" height={300}>
-                        <AreaChart data={staffUtilizationData}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                          <XAxis 
-                            dataKey="date" 
-                            tickFormatter={(date) => new Date(date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} 
-                            tick={{ fontSize: 12 }}
-                          />
-                          <YAxis tick={{ fontSize: 12 }} />
-                          <Tooltip 
-                            formatter={(value) => [`${value}%`, 'Utilization']}
-                            labelFormatter={(date) => new Date(date).toLocaleDateString('en-IN')}
-                          />
-                          <Area 
-                            type="monotone" 
-                            dataKey="utilization" 
-                            stroke="#8B5CF6" 
-                            fill="#8B5CF6" 
-                            fillOpacity={0.3}
-                            strokeWidth={2}
-                          />
+                          <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#3b82f6" strokeWidth={2.5} fill="url(#gRevenue)" activeDot={{ r: 5, strokeWidth: 2, stroke: 'hsl(var(--card))', fill: '#1e3a8a' }} />
+                          {peakMonth && (
+                            <ReferenceLine x={peakMonth.month} stroke="hsl(var(--foreground))" strokeOpacity={0.55} strokeDasharray="4 4" />
+                          )}
+                          {peakMonth && (
+                            <ReferenceDot
+                              x={peakMonth.month}
+                              y={peakMonth.revenue}
+                              r={5}
+                              fill="#1e3a8a"
+                              stroke="#ffffff"
+                              strokeWidth={2}
+                              label={<PeakLabel value={inrCompact(peakMonth.revenue)} />}
+                            />
+                          )}
                         </AreaChart>
                       </ResponsiveContainer>
                     </CardContent>
                   </Card>
 
-                  <Card className="shadow-lg border-0 hover:shadow-xl transition-shadow">
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <Award className="h-5 w-5 text-orange-600" />
-                        Team Leader Performance
+                  <Card className="lg-rise rounded-2xl xl:col-span-4">
+                    <CardHeader className="pb-0">
+                      <CardTitle className="flex items-center gap-2 text-[15px]">
+                        <PieChart className="h-4 w-4 text-muted-foreground" /> Event Mix
                       </CardTitle>
-                      <CardDescription>Top performing team leaders (overall performance)</CardDescription>
+                      <CardDescription>Share of events by type</CardDescription>
                     </CardHeader>
                     <CardContent>
-                      {loadingPerformance ? (
-                        <div className="flex items-center justify-center py-8">
-                          <div className="text-center">
-                            <RefreshCw className="h-6 w-6 animate-spin text-blue-600 mx-auto mb-2" />
-                            <p className="text-sm text-gray-500">Loading performance data...</p>
-                          </div>
-                        </div>
-                      ) : teamLeaderPerformance.length === 0 ? (
-                        <div className="text-center py-8">
-                          <p className="text-gray-500">No team leader performance data available.</p>
-                        </div>
+                      {eventTypeData.length === 0 ? (
+                        <EmptyState icon={PieChart} title="No events yet" text="The mix appears once events are created." />
                       ) : (
-                        <div className="space-y-4">
-                          {teamLeaderPerformance.map((leader, index) => (
-                          <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                            <div className="flex items-center space-x-3">
-                              <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold">
-                                {leader.name.charAt(0)}
+                        <>
+                          <ResponsiveContainer width="100%" height={210}>
+                            <RechartsPieChart>
+                              <Pie data={eventTypeData} dataKey="value" nameKey="name" outerRadius={95} stroke="hsl(var(--card))" strokeWidth={3}>
+                                {eventTypeData.map((entry, i) => (
+                                  <Cell key={entry.name} fill={GREEN_SCALE[i % GREEN_SCALE.length]} />
+                                ))}
+                              </Pie>
+                              <Tooltip content={<GlassTooltip formatter={(v, name) => `${v}% · ${eventTypeData.find((d) => d.name === name)?.count || 0} events`} />} />
+                            </RechartsPieChart>
+                          </ResponsiveContainer>
+                          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
+                            {eventTypeData.map((d, i) => (
+                              <div key={d.name} className="flex items-center gap-2 text-sm">
+                                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: GREEN_SCALE[i % GREEN_SCALE.length] }} />
+                                <span className="flex-1 truncate text-muted-foreground">{d.name}</span>
+                                <span className="font-semibold tabular-nums">{d.value}%</span>
                               </div>
-                              <div>
-                                <p className="font-medium">{leader.name}</p>
-                                <div className="flex items-center space-x-4 text-sm text-gray-600">
-                                  <span>{leader.events} events</span>
-                                  <div className="flex items-center">
-                                    <Star className="h-3 w-3 text-yellow-500 mr-1 fill-current" />
-                                    {leader.rating}
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <p className="font-semibold text-green-600">₹{leader.earnings.toLocaleString('en-IN')}</p>
-                              <p className="text-xs text-gray-500">Total earnings</p>
-                            </div>
+                            ))}
                           </div>
-                          ))}
-                        </div>
+                        </>
                       )}
                     </CardContent>
                   </Card>
                 </div>
 
-                {/* Quick Actions */}
-                <Card className="shadow-lg border-0 hover:shadow-xl transition-shadow">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Zap className="h-5 w-5 text-yellow-600" />
-                      Quick Actions
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                      <Button 
-                        variant="outline" 
-                        className="h-16 flex-col gap-2 hover:bg-blue-50 hover:border-blue-300 transition-colors"
-                        onClick={() => setShowCreateForm(true)}
-                      >
-                        <Plus className="h-5 w-5" />
-                        New Event
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        className="h-16 flex-col gap-2 hover:bg-green-50 hover:border-green-300 transition-colors"
-                        onClick={() => setActiveTab('assignments')}
-                      >
-                        <Users className="h-5 w-5" />
-                        Manage Staff
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        className="h-16 flex-col gap-2 hover:bg-purple-50 hover:border-purple-300 transition-colors"
-                        onClick={async () => {
-                          // Generate sample monthly report data
-                          const monthData = {
-                            monthYear: new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long' }),
-                            totalEvents: stats.totalEvents,
-                            totalRevenue: stats.totalRevenue,
-                            totalWages: stats.totalWages,
-                            events: events.slice(0, 5).map(event => ({
-                              title: event.title,
-                              client: event.client,
-                              eventDate: event.eventDate,
-                              staffCount: event.staffNeeded,
-                              revenue: event.expectedRevenue || 0,
-                              wages: event.staffNeeded * 350 // Sample calculation
-                            })),
-                            teamLeaders: [
-                              { name: 'John Smith', eventsAssigned: 5, totalHours: 35, totalEarnings: 1750, avgRating: 4.8, efficiency: 'Excellent' },
-                              { name: 'Sarah Johnson', eventsAssigned: 3, totalHours: 21, totalEarnings: 1050, avgRating: 4.6, efficiency: 'Good' }
-                            ]
-                          }
-                          await generateMonthlyReport(monthData)
-                        }}
-                      >
-                        <BarChart3 className="h-5 w-5" />
-                        Monthly Report
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        className="h-16 flex-col gap-2 hover:bg-gray-50 hover:border-gray-300 transition-colors"
-                      >
-                        <Settings className="h-5 w-5" />
-                        Settings
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="events" className="space-y-6">
-                {/* Search and Filter */}
-                <Card className="shadow-lg border-0">
-                  <CardContent className="pt-6">
-                    <div className="flex flex-col lg:flex-row gap-4 items-center justify-between">
-                      <div className="relative flex-1 max-w-md w-full">
-                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-                        <Input
-                          placeholder="Search events, clients, or locations..."
-                          value={searchTerm}
-                          onChange={(e) => setSearchTerm(e.target.value)}
-                          className="pl-10 h-11 border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all"
-                        />
-                      </div>
-                      <div className="flex items-center space-x-3 w-full lg:w-auto">
-                        <Select value={filterStatus} onValueChange={setFilterStatus}>
-                          <SelectTrigger className="w-full lg:w-40 h-11">
-                            <SelectValue placeholder="Filter by status" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="all">All Status</SelectItem>
-                            <SelectItem value="open">Open</SelectItem>
-                            <SelectItem value="assigned">Assigned</SelectItem>
-                            <SelectItem value="completed">Completed</SelectItem>
-                            <SelectItem value="cancelled">Cancelled</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <Button variant="outline" size="icon" className="h-11 w-11 flex-shrink-0">
-                          <Download className="h-4 w-4" />
-                          <span className="sr-only">Export data</span>
+                {/* Row 3: recent events table + staffing coverage */}
+                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
+                  <Card className="lg-rise overflow-hidden rounded-2xl xl:col-span-8">
+                    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
+                      <CardTitle className="text-[15px]">Recent Events Activity</CardTitle>
+                      <div className="flex items-center gap-2">
+                        <div className="relative">
+                          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            value={recentQuery}
+                            onChange={(e) => setRecentQuery(e.target.value)}
+                            placeholder="Search event"
+                            className="h-8 w-40 rounded-lg pl-8 text-xs sm:w-48"
+                          />
+                        </div>
+                        <Button variant="outline" size="icon" className="h-8 w-8" onClick={refetchEvents} title="Refresh">
+                          <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
                         </Button>
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                    </CardHeader>
+                    <CardContent className="px-0 pb-0">
+                      {fetching && events.length === 0 ? (
+                        <div className="space-y-2 px-6 pb-6">
+                          {Array.from({ length: 4 }).map((_, i) => (
+                            <div key={i} className="h-12 animate-pulse rounded-xl bg-surface" />
+                          ))}
+                        </div>
+                      ) : tableEvents.length === 0 ? (
+                        <EmptyState icon={Calendar} title={recentQuery ? 'No matching events' : 'No events yet'} text={recentQuery ? 'Try another search.' : 'Create your first event to start collecting responses.'} />
+                      ) : (
+                        <div className="overflow-x-auto lg-scroll">
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="hover:bg-transparent">
+                                <TableHead className="pl-4 sm:pl-6">Event Name</TableHead>
+                                <TableHead className="text-center">Staff</TableHead>
+                                <TableHead className="hidden text-center sm:table-cell">Responses</TableHead>
+                                <TableHead>Status</TableHead>
+                                <TableHead className="hidden md:table-cell">Event Date</TableHead>
+                                <TableHead className="hidden text-right sm:table-cell">Revenue</TableHead>
+                                <TableHead className="w-10 pr-3 sm:pr-6" />
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {tableEvents.map((event) => {
+                                const TypeIcon = eventTypeIcon(event.eventType)
+                                return (
+                                  <TableRow key={event.id}>
+                                    <TableCell className="pl-4 sm:pl-6">
+                                      <div className="flex items-center gap-3">
+                                        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-forest text-blue-200">
+                                          <TypeIcon className="h-4 w-4" />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="max-w-[140px] truncate font-semibold sm:max-w-[180px]">{event.title}</p>
+                                          <p className="max-w-[140px] truncate text-xs text-muted-foreground sm:max-w-[180px]">{event.client}</p>
+                                        </div>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-center tabular-nums">{event.staffNeeded}</TableCell>
+                                    <TableCell className="hidden text-center tabular-nums sm:table-cell">{event.responses?.length || 0}</TableCell>
+                                    <TableCell>{getStatusBadge(event.status)}</TableCell>
+                                    <TableCell className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{formatShortDate(event.eventDate)}</TableCell>
+                                    <TableCell className="hidden text-right font-semibold tabular-nums sm:table-cell">
+                                      {event.expectedRevenue ? inr(event.expectedRevenue) : '—'}
+                                    </TableCell>
+                                    <TableCell className="pr-3 sm:pr-6">
+                                      <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                          <Button variant="ghost" size="icon" className="h-8 w-8">
+                                            <MoreVertical className="h-4 w-4" />
+                                            <span className="sr-only">Actions</span>
+                                          </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-48">
+                                          <DropdownMenuItem
+                                            disabled={event.status !== 'open'}
+                                            onClick={() => loadEventResponses(event)}
+                                          >
+                                            <Eye /> Review & assign
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem onClick={() => { setSearchTerm(event.title || ''); setActiveTab('events') }}>
+                                            <ExternalLink /> View details
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem
+                                            disabled={loading || event.status === 'completed'}
+                                            onClick={() => deleteEvent(event.id)}
+                                            className="text-rose-600 focus:text-rose-600 dark:text-rose-400"
+                                          >
+                                            <Trash2 /> Delete
+                                          </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                      </DropdownMenu>
+                                    </TableCell>
+                                  </TableRow>
+                                )
+                              })}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between border-t border-border px-6 py-3 text-xs text-muted-foreground">
+                        <span>Showing {tableEvents.length} of {events.length} events</span>
+                        <button onClick={() => setActiveTab('events')} className="inline-flex items-center gap-1 font-semibold text-foreground hover:underline">
+                          View all <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </CardContent>
+                  </Card>
 
-                {/* Events List */}
-                <div className="grid gap-6">
-                  {filteredEvents.length === 0 ? (
-                    <Card className="shadow-lg border-0">
-                      <CardContent className="pt-12 pb-12 text-center">
-                        <Calendar className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                        <p className="text-gray-600 text-lg">No events found</p>
-                        <p className="text-gray-500">Try adjusting your search or filter criteria</p>
-                      </CardContent>
-                    </Card>
-                  ) : (
-                    filteredEvents.map((event) => (
-                      <EventCard 
-                        key={event.id} 
-                        event={event} 
+                  <div className="grid gap-4 xl:col-span-4">
+                  <Card className="lg-rise rounded-2xl">
+                    <CardHeader className="pb-1">
+                      <CardTitle className="flex items-center gap-2 text-[15px]">
+                        <Activity className="h-4 w-4 text-muted-foreground" /> Staffing Coverage
+                      </CardTitle>
+                      <CardDescription>Staff assigned vs needed, latest events</CardDescription>
+                    </CardHeader>
+                    <CardContent className="pb-5">
+                      {staffUtilizationData.length === 0 ? (
+                        <p className="py-10 text-center text-sm text-muted-foreground">No events with staffing needs yet.</p>
+                      ) : (
+                        <ResponsiveContainer width="100%" height={220}>
+                          <BarChart data={staffUtilizationData} margin={{ top: 16, right: 0, left: 0, bottom: 0 }}>
+                            <YAxis hide domain={[0, 100]} />
+                            <XAxis
+                              dataKey="date"
+                              axisLine={false}
+                              tickLine={false}
+                              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+                              tickFormatter={(d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                            />
+                            <Tooltip
+                              cursor={{ fill: 'hsl(var(--surface-2))', radius: 6 }}
+                              content={<GlassTooltip formatter={(v) => `${v}% staffed`} labelFormatter={(d) => staffUtilizationData.find((x) => x.date === d)?.name || ''} />}
+                            />
+                            <Bar dataKey="utilization" name="Coverage" fill="#3b82f6" radius={[6, 6, 0, 0]} barSize={22} minPointSize={3} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      )}
+                      <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+                        Avg. coverage
+                        <span className="rounded-md bg-brand px-2 py-0.5 font-bold text-brand-foreground">{avgUtilization}%</span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                  <Card className="lg-rise rounded-2xl">
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                      <div>
+                        <CardTitle className="flex items-center gap-2 text-[15px]">
+                          <Award className="h-4 w-4 text-muted-foreground" /> Top Team Leaders
+                        </CardTitle>
+                        <CardDescription className="mt-1">By total earnings</CardDescription>
+                      </div>
+                      <Button variant="outline" size="sm" onClick={() => setActiveTab('user-management')}>Manage</Button>
+                    </CardHeader>
+                    <CardContent className="space-y-1">
+                      {loadingPerformance ? (
+                        Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-surface" />)
+                      ) : teamLeaderPerformance.length === 0 ? (
+                        <EmptyState icon={Users} title="No performance data" text="Assign events to team leaders to see rankings." />
+                      ) : (
+                        teamLeaderPerformance.map((leader, index) => (
+                          <div key={leader.id || index} className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-surface">
+                            <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md text-xs font-bold ${index === 0 ? 'bg-brand text-brand-foreground' : 'bg-surface text-muted-foreground'}`}>
+                              {index + 1}
+                            </span>
+                            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-forest font-semibold text-blue-200">
+                              {leader.name.charAt(0)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-semibold">{leader.name}</p>
+                              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                                {leader.events} events · {leader.completionRate}% done
+                                <span className="flex items-center gap-0.5"><Star className="h-3 w-3 fill-brand text-brand" />{leader.rating}</span>
+                              </p>
+                            </div>
+                            <p className="font-bold tabular-nums">{inr(leader.earnings)}</p>
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  </div>
+                </div>
+
+              </TabsContent>
+
+              <TabsContent value="events" className="mt-0 space-y-5">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <Segmented
+                    value={filterStatus}
+                    onChange={setFilterStatus}
+                    className="lg-card"
+                    options={['all', 'open', 'assigned', 'completed', 'cancelled'].map((s) => ({
+                      id: s,
+                      label: s[0].toUpperCase() + s.slice(1),
+                      count: s === 'all' ? events.length : events.filter((e) => e.status === s).length,
+                    }))}
+                  />
+                  <FieldBox
+                    id="admin-event-search"
+                    label="Search"
+                    icon={Search}
+                    type="search"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Events, clients or locations…"
+                    className="w-full lg:w-80"
+                  />
+                </div>
+
+                {filteredEvents.length === 0 ? (
+                  <KitEmpty
+                    className="lg-card"
+                    icon={Calendar}
+                    title={events.length === 0 ? 'No events yet' : 'No events found'}
+                    text={events.length === 0 ? 'Create your first event to start collecting responses.' : 'Try a different search or filter.'}
+                    action={<Button size="sm" onClick={() => setShowCreateForm(true)}><Plus className="h-4 w-4" /> New event</Button>}
+                  />
+                ) : (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    {filteredEvents.map((event) => (
+                      <EventCard
+                        key={event.id}
+                        event={event}
                         onViewResponses={loadEventResponses}
                         onDelete={deleteEvent}
                         formatDate={formatDate}
-                        getStatusBadge={getStatusBadge}
                         loading={loading}
                       />
-                    ))
-                  )}
-                </div>
+                    ))}
+                  </div>
+                )}
               </TabsContent>
 
-              <TabsContent value="assignments">
-                <AssignmentsTab 
-                  events={events}
-                  formatDate={formatDate}
+              <TabsContent value="calendar" className="mt-0">
+                <CalendarView
+                  items={events.filter((e) => e.eventDate).map((e) => {
+                    const start = new Date(e.eventDate)
+                    const setEnd = e.endDate ? new Date(e.endDate) : null
+                    return {
+                      id: e.id,
+                      title: e.title,
+                      start,
+                      // the event's own end time, else the default 7-hour shift
+                      end: setEnd && setEnd > start ? setEnd : new Date(start.getTime() + 7 * 3600000),
+                      location: e.location,
+                      client: e.client,
+                      eventType: e.eventType,
+                      staff: e.staffNeeded,
+                      kind: 'event',
+                    }
+                  })}
+                  onOpenIntegrations={() => setActiveTab('integrations')}
                 />
               </TabsContent>
 
-              <TabsContent value="user-management">
-                <div className="h-[calc(100vh-200px)] overflow-y-auto">
-                  <UserManagement />
-                </div>
+              <TabsContent value="assignments" className="mt-0">
+                <AssignmentsTab 
+                  events={events}
+                  formatDate={formatDate}
+                  onRefresh={refetchEvents}
+                />
               </TabsContent>
 
-              <TabsContent value="chat">
-                <div className="h-[calc(100vh-200px)]">
+              <TabsContent value="user-management" className="mt-0">
+                <UserManagement />
+              </TabsContent>
+
+              <TabsContent value="integrations" className="mt-0">
+                <IntegrationsPage role="admin" user={user} />
+              </TabsContent>
+
+              <TabsContent value="chat" className="mt-0">
+                <div className="h-[calc(100dvh-140px)] min-h-[480px] overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
                   <ChatPage currentUserId={(user && user.id) || 'admin-1'} />
                 </div>
               </TabsContent>
 
-              <TabsContent value="time-management">
+              <TabsContent value="time-management" className="mt-0">
                 <TimeManagementDashboard />
               </TabsContent>
 
-              <TabsContent value="settings" className="space-y-6">
-                <div>
-                  <h2 className="text-3xl font-bold text-gray-900 mb-2">Settings</h2>
-                  <p className="text-gray-600">Manage your profile, preferences, and system settings</p>
-                </div>
+              <TabsContent value="billing" className="mt-0">
+                <BillingPage />
+              </TabsContent>
 
-                {/* Profile Settings */}
-                <Card className="shadow-lg border-0">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <User className="h-5 w-5 text-blue-600" />
-                      Profile Settings
-                    </CardTitle>
-                    <CardDescription>Update your personal information</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-6">
+              <TabsContent value="settings" className="mt-0">
+  <SettingsLayout
+    profile={{
+      name: profileData.name || user?.name,
+      email: profileData.email,
+      subtitle: ['Admin', workspace?.memberships?.find((m) => m.org_id === workspace?.activeOrgId)?.org_name].filter(Boolean).join(' · '),
+    }}
+    onLogout={onLogout}
+    groups={[
+{ label: 'Personal', items: [
+{ id: 'profile', label: 'Profile', description: 'Name and phone number', icon: User, tile: 'bg-sky-500', content: (
+<SectionCard>
+                  <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveProfile() }}>
                     {profileSuccess && (
-                      <Alert className="border-green-200 bg-green-50">
-                        <CheckCircle className="h-4 w-4 text-green-600" />
-                        <AlertDescription className="text-green-800">
-                          {profileSuccess}
-                        </AlertDescription>
+                      <Alert className="rounded-2xl border-emerald-500/30 bg-emerald-500/10">
+                        <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                        <AlertDescription className="text-emerald-800 dark:text-emerald-300">{profileSuccess}</AlertDescription>
                       </Alert>
                     )}
                     {profileError && (
@@ -1053,369 +1340,115 @@ export default function AdminDashboard() {
                         <AlertDescription>{profileError}</AlertDescription>
                       </Alert>
                     )}
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-2">
-                        <Label htmlFor="admin-profile-name" className="text-sm font-semibold flex items-center gap-2">
-                          <User className="h-4 w-4" />
-                          Full Name
-                        </Label>
-                        <Input
-                          id="admin-profile-name"
-                          value={profileData.name}
-                          onChange={(e) => {
-                            setProfileData({ ...profileData, name: e.target.value })
-                            setProfileError('')
-                            setProfileSuccess('')
-                          }}
-                          className="h-11"
-                          placeholder="Enter your full name"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label htmlFor="admin-profile-email" className="text-sm font-semibold flex items-center gap-2">
-                          <Mail className="h-4 w-4" />
-                          Email Address
-                        </Label>
-                        <Input
-                          id="admin-profile-email"
-                          type="email"
-                          value={profileData.email}
-                          onChange={(e) => {
-                            setProfileData({ ...profileData, email: e.target.value })
-                            setProfileError('')
-                            setProfileSuccess('')
-                          }}
-                          className="h-11"
-                          placeholder="your.email@example.com"
-                          disabled
-                        />
-                        <p className="text-xs text-gray-500">Email cannot be changed</p>
-                      </div>
-
-                      <div className="space-y-2 md:col-span-2">
-                        <Label htmlFor="admin-profile-phone" className="text-sm font-semibold flex items-center gap-2">
-                          <Phone className="h-4 w-4" />
-                          Phone Number
-                        </Label>
-                        <Input
-                          id="admin-profile-phone"
-                          type="tel"
-                          value={profileData.phone}
-                          onChange={(e) => {
-                            setProfileData({ ...profileData, phone: e.target.value })
-                            setProfileError('')
-                            setProfileSuccess('')
-                          }}
-                          className="h-11"
-                          placeholder="+91 1234567890"
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <FieldBox
+                        id="admin-profile-name"
+                        label="Full name"
+                        icon={User}
+                        required
+                        value={profileData.name}
+                        onChange={(e) => { setProfileData({ ...profileData, name: e.target.value }); setProfileError(''); setProfileSuccess('') }}
+                        placeholder="Enter your full name"
+                      />
+                      <FieldBox
+                        id="admin-profile-phone"
+                        label="Phone number"
+                        icon={Phone}
+                        type="tel"
+                        value={profileData.phone}
+                        onChange={(e) => { setProfileData({ ...profileData, phone: e.target.value }); setProfileError(''); setProfileSuccess('') }}
+                        placeholder="+91 1234567890"
+                      />
+                      <FieldBox id="admin-profile-email" className="md:col-span-2" label="Email address" icon={Mail} type="email" value={profileData.email} readOnly disabled hint="To change your email, go to Account" />
                     </div>
-
-                    <div className="flex justify-end pt-4 border-t">
-                      <Button
-                        onClick={async () => {
-                          setSavingProfile(true)
-                          setProfileError('')
-                          setProfileSuccess('')
-                          
-                          try {
-                            const response = await fetch(`/api/users/${user?.id}`, {
-                              method: 'PUT',
-                              headers: {
-                                'Content-Type': 'application/json',
-                              },
-                              body: JSON.stringify({
-                                name: profileData.name,
-                                phone: profileData.phone
-                              })
-                            })
-
-                            if (!response.ok) {
-                              const errorData = await response.json()
-                              throw new Error(errorData.error || 'Failed to update profile')
-                            }
-
-                            const updatedUser = await response.json()
-                            
-                            // Update local user state
-                            setUser({ ...user, ...updatedUser })
-                            
-                            // Update localStorage
-                            localStorage.setItem('currentUser', JSON.stringify({ ...user, ...updatedUser }))
-                            
-                            setProfileSuccess('Profile updated successfully!')
-                            setTimeout(() => setProfileSuccess(''), 3000)
-                          } catch (error) {
-                            console.error('Profile update error:', error)
-                            setProfileError(error.message || 'Failed to update profile. Please try again.')
-                          } finally {
-                            setSavingProfile(false)
-                          }
-                        }}
-                        disabled={savingProfile}
-                        className="px-8 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white"
-                      >
-                        {savingProfile ? (
-                          <>
-                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                            Saving...
-                          </>
-                        ) : (
-                          <>
-                            <Save className="h-4 w-4 mr-2" />
-                            Save Profile
-                          </>
-                        )}
+                    <div className="flex justify-end">
+                      <Button type="submit" disabled={savingProfile} className="px-8">
+                        {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                        {savingProfile ? 'Saving…' : 'Save profile'}
                       </Button>
                     </div>
-                  </CardContent>
-                </Card>
-
-                {/* Preferences */}
-                <Card className="shadow-lg border-0">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Bell className="h-5 w-5 text-purple-600" />
-                      Preferences
-                    </CardTitle>
-                    <CardDescription>Customize your notification and app preferences</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-6">
-                    {/* Notification Preferences */}
-                    <div className="space-y-4">
-                      <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                        <Bell className="h-5 w-5 text-gray-600" />
-                        Notification Settings
-                      </h3>
-                      
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                          <div className="space-y-0.5">
-                            <Label htmlFor="admin-email-notifications" className="text-base font-medium cursor-pointer">
-                              Email Notifications
-                            </Label>
-                            <p className="text-sm text-gray-500">Receive notifications via email</p>
-                          </div>
-                          <Switch
-                            id="admin-email-notifications"
-                            checked={preferences.emailNotifications}
-                            onCheckedChange={(checked) => {
-                              setPreferences({ ...preferences, emailNotifications: checked })
-                            }}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                          <div className="space-y-0.5">
-                            <Label htmlFor="admin-push-notifications" className="text-base font-medium cursor-pointer">
-                              Push Notifications
-                            </Label>
-                            <p className="text-sm text-gray-500">Receive browser push notifications</p>
-                          </div>
-                          <Switch
-                            id="admin-push-notifications"
-                            checked={preferences.pushNotifications}
-                            onCheckedChange={(checked) => {
-                              setPreferences({ ...preferences, pushNotifications: checked })
-                            }}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                          <div className="space-y-0.5">
-                            <Label htmlFor="admin-event-reminders" className="text-base font-medium cursor-pointer">
-                              Event Reminders
-                            </Label>
-                            <p className="text-sm text-gray-500">Get reminded about upcoming events</p>
-                          </div>
-                          <Switch
-                            id="admin-event-reminders"
-                            checked={preferences.eventReminders}
-                            onCheckedChange={(checked) => {
-                              setPreferences({ ...preferences, eventReminders: checked })
-                            }}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                          <div className="space-y-0.5">
-                            <Label htmlFor="admin-earnings-alerts" className="text-base font-medium cursor-pointer">
-                              Earnings Alerts
-                            </Label>
-                            <p className="text-sm text-gray-500">Get notified about earnings updates</p>
-                          </div>
-                          <Switch
-                            id="admin-earnings-alerts"
-                            checked={preferences.earningsAlerts}
-                            onCheckedChange={(checked) => {
-                              setPreferences({ ...preferences, earningsAlerts: checked })
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Appearance Preferences */}
-                    <div className="space-y-4 pt-4 border-t">
-                      <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                        <Sun className="h-5 w-5 text-gray-600" />
-                        Appearance
-                      </h3>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="space-y-2">
-                          <Label htmlFor="admin-theme" className="text-sm font-semibold flex items-center gap-2">
-                            <Moon className="h-4 w-4" />
-                            Theme
-                          </Label>
-                          <select
-                            id="admin-theme"
-                            value={preferences.theme}
-                            onChange={(e) => {
-                              setPreferences({ ...preferences, theme: e.target.value })
-                            }}
-                            className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          >
-                            <option value="light">Light</option>
-                            <option value="dark">Dark</option>
-                            <option value="auto">Auto</option>
-                          </select>
-                        </div>
-
-                        <div className="space-y-2">
-                          <Label htmlFor="admin-language" className="text-sm font-semibold flex items-center gap-2">
-                            <Globe className="h-4 w-4" />
-                            Language
-                          </Label>
-                          <select
-                            id="admin-language"
-                            value={preferences.language}
-                            onChange={(e) => {
-                              setPreferences({ ...preferences, language: e.target.value })
-                            }}
-                            className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          >
-                            <option value="en">English</option>
-                            <option value="hi">Hindi</option>
-                            <option value="ta">Tamil</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end pt-4 border-t">
-                      <Button
-                        onClick={async () => {
-                          setSavingPreferences(true)
-                          try {
-                            // Save preferences to localStorage
-                            localStorage.setItem(`preferences_${user?.id}`, JSON.stringify(preferences))
-                            
-                            setProfileSuccess('Preferences saved successfully!')
-                            setTimeout(() => setProfileSuccess(''), 3000)
-                          } catch (error) {
-                            console.error('Preferences save error:', error)
-                            setProfileError('Failed to save preferences. Please try again.')
-                          } finally {
-                            setSavingPreferences(false)
-                          }
-                        }}
-                        disabled={savingPreferences}
-                        className="px-8 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white"
+                  </form>
+                </SectionCard>
+) },
+{ id: 'account', label: 'Account', description: 'Email, password, security', icon: ShieldCheck, tile: 'bg-emerald-500', content: (
+<AccountSection email={profileData.email} workspace={workspace} businessSlot={<LeaveBusinessCard workspace={workspace} compact />} />
+) },
+{ id: 'notifications', label: 'Notifications', description: 'Alerts and reminders', icon: Bell, tile: 'bg-rose-500', content: (
+<SectionCard description="Changes are saved on this device">
+                  <div className="space-y-3">
+                    {[
+                      { key: 'emailNotifications', icon: Mail, title: 'Email notifications', text: 'Receive notifications via email' },
+                      { key: 'pushNotifications', icon: Bell, title: 'Push notifications', text: 'Receive browser push notifications' },
+                      { key: 'eventReminders', icon: CalendarClock, title: 'Event reminders', text: 'Get reminded about upcoming events' },
+                      { key: 'earningsAlerts', icon: Wallet, title: 'Payment alerts', text: 'Get notified when wages are due' },
+                    ].map((row) => (
+                      <SettingRow key={row.key} icon={row.icon} title={row.title} text={row.text}>
+                        <Switch aria-label={row.title} checked={!!preferences[row.key]} onCheckedChange={(checked) => updatePreference(row.key, checked)} />
+                      </SettingRow>
+                    ))}
+                  </div>
+                </SectionCard>
+) },
+{ id: 'appearance', label: 'Appearance', description: 'Theme and language', icon: Sun, tile: 'bg-violet-500', content: (
+<SectionCard>
+                  <div className="space-y-3">
+                    <SettingRow icon={theme === 'dark' ? Moon : Sun} title="Theme" text="Light or dark">
+                      <Segmented value={theme} onChange={applyTheme} options={[{ id: 'light', label: 'Light', icon: Sun }, { id: 'dark', label: 'Dark', icon: Moon }]} />
+                    </SettingRow>
+                    <SettingRow icon={Globe} title="Language" text="Preferred language">
+                      <select
+                        aria-label="Language"
+                        value={preferences.language}
+                        onChange={(e) => updatePreference('language', e.target.value)}
+                        className="h-11 rounded-2xl border border-input bg-card px-3.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
                       >
-                        {savingPreferences ? (
-                          <>
-                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                            Saving...
-                          </>
-                        ) : (
-                          <>
-                            <Save className="h-4 w-4 mr-2" />
-                            Save Preferences
-                          </>
-                        )}
+                        <option value="en">English</option>
+                        <option value="hi">Hindi</option>
+                        <option value="ta">Tamil</option>
+                      </select>
+                    </SettingRow>
+                  </div>
+                </SectionCard>
+) }
+] },
+{ label: 'Business', items: [
+{ id: 'wages', label: 'Wage rules', description: 'Base pay, shift length, overtime', icon: IndianRupee, tile: 'bg-amber-500', content: (
+<PlanConsumer>{({ isPro, openBilling }) => (
+<SectionCard description="Applied to new and updated assignments. Existing records keep their stored values until updated.">
+                  {!isPro && (
+                    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-sm">
+                      <ProBadge />
+                      <p className="flex-1 text-amber-900 dark:text-amber-200">Free uses the standard rules (₹350 for 7 hours + ₹50 per overtime hour). Custom wage rules are part of Pro.</p>
+                      <Button size="sm" variant="outline" onClick={openBilling}>See plans</Button>
+                    </div>
+                  )}
+                  <fieldset disabled={!isPro} className="disabled:opacity-60">
+                  <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveWageSettings() }}>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      <FieldBox id="basePay" label="Base pay (₹ per shift)" icon={IndianRupee} type="number" inputMode="decimal" min="0" step="0.01" required
+                        value={wageSettings.basePay} onChange={(e) => setWageSettings({ ...wageSettings, basePay: e.target.value })} />
+                      <FieldBox id="standardHours" label="Standard shift (hours)" icon={Clock} type="number" inputMode="decimal" min="0" step="0.25" required
+                        value={wageSettings.standardHours} onChange={(e) => setWageSettings({ ...wageSettings, standardHours: e.target.value })} />
+                      <FieldBox id="overtimeRate" label="Overtime (₹ per hour)" icon={TrendingUp} type="number" inputMode="decimal" min="0" step="0.01" required
+                        value={wageSettings.overtimeRate} onChange={(e) => setWageSettings({ ...wageSettings, overtimeRate: e.target.value })} />
+                    </div>
+                    <div className="flex justify-end">
+                      <Button type="submit" disabled={savingWage} className="px-8">
+                        {savingWage ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                        {savingWage ? 'Saving…' : 'Save wage rules'}
                       </Button>
                     </div>
-                  </CardContent>
-                </Card>
-
-                {/* Wage Settings */}
-                <Card className="shadow-lg border-0">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Settings className="h-5 w-5 text-gray-700" />
-                      Wage Settings
-                    </CardTitle>
-                    <CardDescription>Set base pay, standard hours, and overtime rate</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      <div className="space-y-2">
-                        <Label htmlFor="basePay" className="text-sm font-semibold">Base Pay (₹)</Label>
-                        <Input id="basePay" type="number" min="0" step="0.01"
-                          value={wageSettings.basePay}
-                          onChange={(e) => setWageSettings({ ...wageSettings, basePay: e.target.value })}
-                          className="h-12" />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="standardHours" className="text-sm font-semibold">Standard Hours</Label>
-                        <Input id="standardHours" type="number" min="0" step="0.25"
-                          value={wageSettings.standardHours}
-                          onChange={(e) => setWageSettings({ ...wageSettings, standardHours: e.target.value })}
-                          className="h-12" />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="overtimeRate" className="text-sm font-semibold">Overtime Rate (₹/hr)</Label>
-                        <Input id="overtimeRate" type="number" min="0" step="0.01"
-                          value={wageSettings.overtimeRate}
-                          onChange={(e) => setWageSettings({ ...wageSettings, overtimeRate: e.target.value })}
-                          className="h-12" />
-                      </div>
-                    </div>
-                    <div className="flex justify-end mt-6">
-                      <Button
-                        onClick={async () => {
-                          setSavingWage(true)
-                          try {
-                            await fetch('/api/wage-settings', {
-                              method: 'PUT',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                basePay: parseFloat(wageSettings.basePay),
-                                standardHours: parseFloat(wageSettings.standardHours),
-                                overtimeRate: parseFloat(wageSettings.overtimeRate)
-                              })
-                            })
-                          } finally {
-                            setSavingWage(false)
-                          }
-                        }}
-                        className="px-8"
-                        disabled={savingWage}
-                      >
-                        {savingWage ? (
-                          <>
-                            <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                            Saving...
-                          </>
-                        ) : (
-                          'Save Settings'
-                        )}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-                <Alert className="border-blue-200 bg-blue-50">
-                  <AlertTriangle className="h-4 w-4 text-blue-600" />
-                  <AlertDescription className="text-blue-800">
-                    These settings are applied to new and updated assignments. Existing records keep their stored values until updated.
-                  </AlertDescription>
-                </Alert>
-              </TabsContent>
+                  </form>
+                  </fieldset>
+                </SectionCard>
+)}</PlanConsumer>
+) }
+] }
+]}
+  />
+</TabsContent>
             </Tabs>
+          </div>
           </div>
         </main>
       </div>
@@ -1430,6 +1463,7 @@ export default function AdminDashboard() {
         onSubmit={handleCreateEvent}
         loading={loading}
         onReset={resetForm}
+        onOpenBilling={() => { setShowCreateForm(false); setActiveTab('billing') }}
       />
 
       {/* Event Responses Dialog */}
@@ -1441,443 +1475,360 @@ export default function AdminDashboard() {
         formatDate={formatDate}
       />
     </div>
+    </PlanProvider>
   )
 }
 
-// Sidebar Component
-function SidebarContent({ setSidebarOpen, activeTab, setActiveTab }) {
-  const menuItems = [
-    { id: 'overview', label: 'Overview', icon: Home },
-    { id: 'events', label: 'Events', icon: Calendar },
-    { id: 'assignments', label: 'Assignments', icon: Users },
-    { id: 'time-management', label: 'Time Management', icon: Clock },
-    { id: 'user-management', label: 'Team Leaders', icon: Users },
-    { id: 'settings', label: 'Settings', icon: Settings },
-    { id: 'chat', label: 'Chat', icon: MessageSquare },
+// Sidebar Component — admin navigation on the shared navy sidebar
+function SidebarContent({ user, setSidebarOpen, activeTab, setActiveTab, onReport, workspace, unreadChats = 0 }) {
+  const sections = [
+    {
+      label: 'Primary',
+      items: [
+        { id: 'overview', label: 'Dashboard', icon: LayoutGrid },
+        { id: 'events', label: 'Events', icon: Calendar },
+        { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+        { id: 'assignments', label: 'Assignments', icon: Briefcase },
+        { id: 'time-management', label: 'Time Management', icon: Clock },
+      ],
+    },
+    {
+      label: 'General',
+      items: [
+        { id: 'user-management', label: 'Team', icon: Users },
+        { id: 'chat', label: 'Chat', icon: MessageSquare, count: unreadChats },
+        { id: 'integrations', label: 'Integrations', icon: Plug },
+        { id: 'billing', label: 'Billing', icon: Crown },
+        { id: 'settings', label: 'Settings', icon: Settings },
+      ],
+    },
   ]
-
+  const { isPro, requirePro } = usePlan()
   return (
-    <div className="flex flex-col h-full bg-white shadow-lg">
-      <div className="flex items-center justify-between p-6 border-b">
-        <div className="flex items-center space-x-2">
-          <img src="/logo/logo.png" alt="Financify Logo" className="w-16 h-16 object-contain" />
-          <span className="font-bold text-xl">Financify</span>
-        </div>
-        <Button 
-          variant="ghost" 
-          size="sm" 
-          className="lg:hidden"
-          onClick={() => setSidebarOpen?.(false)}
-        >
-          <X className="h-4 w-4" />
-          <span className="sr-only">Close sidebar</span>
-        </Button>
-      </div>
-      
-      <nav className="flex-1 p-4 space-y-2">
-        {menuItems.map((item) => {
-          const Icon = item.icon
-          return (
-            <Button
-              key={item.id}
-              variant={activeTab === item.id ? "default" : "ghost"}
-              className={`w-full justify-start transition-all ${
-                activeTab === item.id 
-                  ? 'bg-blue-600 text-white hover:bg-blue-700 shadow-md' 
-                  : 'hover:bg-gray-100'
-              }`}
-              onClick={() => {
-                setActiveTab(item.id)
-                setSidebarOpen?.(false)
-              }}
-            >
-              <Icon className="h-4 w-4 mr-3" />
-              {item.label}
-            </Button>
-          )
-        })}
-      </nav>
-
-      <div className="p-4 border-t">
-        <div className="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg">
-          <Avatar className="h-10 w-10 ring-2 ring-white shadow-md">
-            <AvatarImage src="/avatar/Admin.png" alt="Admin" />
-            <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-600 text-white font-semibold">A</AvatarFallback>
-          </Avatar>
-          <div>
-            <p className="font-medium text-sm">Admin User</p>
-            <p className="text-xs text-gray-600">Administrator</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// Stat Card Component
-function StatCard({ title, value, subtitle, icon: Icon, color, progress, trend }) {
-  const colorClasses = {
-    blue: 'from-blue-50 to-blue-100 text-blue-800 bg-blue-500',
-    green: 'from-green-50 to-green-100 text-green-800 bg-green-500',
-    purple: 'from-purple-50 to-purple-100 text-purple-800 bg-purple-500',
-    orange: 'from-orange-50 to-orange-100 text-orange-800 bg-orange-500'
-  }
-
-  return (
-    <Card className={`hover:shadow-xl transition-all duration-300 border-0 shadow-lg bg-gradient-to-br ${colorClasses[color].split(' ').slice(0, 2).join(' ')} cursor-pointer`}>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className={`text-sm font-medium ${colorClasses[color].split(' ')[2]}`}>
-          {title}
-        </CardTitle>
-        <div className={`p-2 rounded-lg ${colorClasses[color].split(' ')[3]} text-white shadow-sm`}>
-          <Icon className="h-5 w-5" />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className={`text-2xl lg:text-3xl font-bold mb-1 ${colorClasses[color].split(' ')[2].replace('800', '900')}`}>
-          {value}
-        </div>
-        <div className="flex items-center justify-between">
-          <span className={`text-xs ${colorClasses[color].split(' ')[2].replace('800', '700')}`}>
-            {subtitle}
-          </span>
-          {trend && (
-            <div className={`flex items-center text-xs font-medium ${trend.isPositive ? 'text-green-600' : 'text-red-600'}`}>
-              {trend.isPositive ? <ArrowUp className="h-3 w-3 mr-1" /> : <ArrowDown className="h-3 w-3 mr-1" />}
-              {trend.value}%
-            </div>
-          )}
-        </div>
-        {progress !== undefined && (
-          <Progress value={progress} className="mt-3 h-2" />
-        )}
-      </CardContent>
-    </Card>
+    <AppSidebar
+      sections={sections}
+      activeTab={activeTab}
+      onSelect={setActiveTab}
+      user={user}
+      workspace={workspace}
+      avatarUrl="/avatar/Admin.png"
+      onClose={setSidebarOpen ? () => setSidebarOpen(false) : undefined}
+      promo={{
+        icon: FileText,
+        title: 'Monthly report',
+        text: 'Revenue, wages and team performance in one PDF.',
+        cta: isPro ? 'Download report' : 'Unlock with Pro',
+        onClick: () => requirePro(onReport, 'The monthly report'),
+        dismissKey: 'monthly-report',
+      }}
+    />
   )
 }
 
 // Event Card Component
-function EventCard({ event, onViewResponses, onDelete, formatDate, getStatusBadge, loading }) {
+const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
+function relativeDay(d) {
+  const date = new Date(d)
+  if (isNaN(date)) return null
+  const diff = Math.round((startOfDay(date) - startOfDay(new Date())) / 86400000)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Tomorrow'
+  if (diff > 1 && diff < 30) return `In ${diff} days`
+  if (diff >= 30) return `In ${Math.round(diff / 30)} mo`
+  return 'Past'
+}
+const timeLabel = (d) => {
+  const date = new Date(d)
+  return isNaN(date) ? '—' : `${date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}, ${date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
+}
+
+function EventCard({ event, onViewResponses, onDelete, loading }) {
+  const responses = event.responses || []
+  const available = responses.filter((r) => r.available)
+  const offered = available.reduce((sum, r) => sum + (Number(r.staffCount) || 0), 0)
+  const needed = Number(event.staffNeeded) || 0
+  const coverage = needed ? Math.min(100, Math.round((offered / needed) * 100)) : 0
+  const past = startOfDay(event.eventDate) < startOfDay(new Date())
+  const rel = relativeDay(event.eventDate)
+
   return (
-    <Card className="hover:shadow-xl transition-all duration-300 border-0 shadow-lg group">
-      <CardHeader className="bg-gradient-to-r from-gray-50 to-white rounded-t-lg">
-        <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4">
-          <div className="flex-1">
-            <CardTitle className="flex flex-col sm:flex-row sm:items-center gap-3 text-xl group-hover:text-blue-600 transition-colors">
-              <span className="break-words">{event.title}</span>
-              {getStatusBadge(event.status)}
-            </CardTitle>
-            <CardDescription className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mt-2 text-base">
-              <span className="flex items-center gap-1">
-                <Building className="h-4 w-4 flex-shrink-0" />
-                <span className="break-words">{event.client}</span>
-              </span>
-              <span className="text-gray-400 hidden sm:inline">•</span>
-              <span className="capitalize font-medium text-blue-600">{event.eventType}</span>
-            </CardDescription>
-          </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onViewResponses(event)}
-              disabled={event.status !== 'open'}
-              className="hover:bg-blue-50 hover:border-blue-300 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Eye className="h-4 w-4 mr-2" />
-              <span className="hidden sm:inline">Responses</span>
-              <span className="sm:hidden">({event.responses?.length || 0})</span>
-              <span className="hidden sm:inline ml-1">({event.responses?.length || 0})</span>
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => onDelete(event.id)}
-              disabled={loading || event.status === 'completed'}
-              className="hover:bg-red-600 hover:text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <X className="h-4 w-4 mr-2" />
-              <span className="hidden sm:inline">Delete</span>
-            </Button>
-          </div>
+    <article className="lg-card lg-rise flex min-w-0 flex-col rounded-3xl p-4 sm:p-5">
+      <div className="flex items-start gap-3.5">
+        <DateChip date={event.eventDate} muted={past} />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-base font-semibold" title={event.title}>{event.title}</h3>
+          <p className="truncate text-sm text-muted-foreground">{event.client} · {event.eventType}</p>
+          <StatusPill className="mt-2" status={event.status || 'open'} />
         </div>
-      </CardHeader>
-      <CardContent className="pt-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-6">
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-blue-100 rounded-lg flex-shrink-0 group-hover:bg-blue-200 transition-colors">
-              <Calendar className="h-4 w-4 text-blue-600" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Date & Time</p>
-              <p className="font-semibold text-gray-900 text-sm break-words">{formatDate(event.eventDate)}</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-green-100 rounded-lg flex-shrink-0 group-hover:bg-green-200 transition-colors">
-              <MapPin className="h-4 w-4 text-green-600" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Location</p>
-              <p className="font-semibold text-gray-900 text-sm break-words">{event.location}</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-purple-100 rounded-lg flex-shrink-0 group-hover:bg-purple-200 transition-colors">
-              <Users className="h-4 w-4 text-purple-600" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Staff Needed</p>
-              <p className="font-semibold text-gray-900 text-sm">{event.staffNeeded} people</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2 bg-orange-100 rounded-lg flex-shrink-0 group-hover:bg-orange-200 transition-colors">
-              <DollarSign className="h-4 w-4 text-orange-600" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Expected Revenue</p>
-              <p className="font-semibold text-gray-900 text-sm">₹{event.expectedRevenue?.toLocaleString('en-IN')}</p>
-            </div>
-          </div>
+        <IconTile icon={eventTypeIcon(event.eventType)} />
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <InfoChip icon={Clock}>{timeLabel(event.eventDate)}{rel ? ` · ${rel}` : ''}</InfoChip>
+        <InfoChip icon={MapPin} title={event.location}>{event.location || '—'}</InfoChip>
+        <InfoChip icon={IndianRupee}>{event.expectedRevenue ? inr(event.expectedRevenue) : 'No revenue set'}</InfoChip>
+      </div>
+
+      {/* Staffing: how many staff the replies cover */}
+      <div className="mt-4 rounded-2xl border border-border p-3.5">
+        <div className="flex items-center justify-between text-xs">
+          <span className="flex items-center gap-1.5 font-medium text-muted-foreground"><Users className="h-3.5 w-3.5" /> Staff offered</span>
+          <span className="font-semibold tabular-nums">{offered} / {needed}</span>
         </div>
-        {event.requirements && (
-          <div className="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg group-hover:bg-yellow-100 transition-colors">
-            <div className="flex items-start space-x-2">
-              <Star className="h-4 w-4 text-yellow-600 mt-0.5 flex-shrink-0 fill-current" />
-              <div className="min-w-0">
-                <p className="font-medium text-yellow-800 text-sm">Special Requirements</p>
-                <p className="text-yellow-700 text-sm mt-1 break-words">{event.requirements}</p>
-              </div>
-            </div>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${coverage}%` }} />
+        </div>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          {responses.length === 0
+            ? 'No replies yet'
+            : `${responses.length} repl${responses.length === 1 ? 'y' : 'ies'} · ${available.length} available`}
+        </p>
+      </div>
+
+      {event.requirements && (
+        <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-300/50 bg-amber-50 px-3 py-2 text-sm dark:border-amber-400/20 dark:bg-amber-400/10">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+          <p className="break-words text-amber-900 dark:text-amber-200">{event.requirements}</p>
+        </div>
+      )}
+
+      <div className="mt-auto pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border pt-4">
+          <EventLinks event={event} compact />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onDelete(event.id)}
+            disabled={loading || event.status === 'completed'}
+            className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span className="hidden sm:inline">Delete</span>
+          </Button>
+          <Button size="sm" onClick={() => onViewResponses(event)} disabled={event.status !== 'open'}>
+            <Eye className="h-4 w-4" />
+            Review & assign
+          </Button>
+        </div>
+      </div>
+    </article>
   )
 }
 
 // Assignments Tab Component
-function AssignmentsTab({ events, formatDate }) {
+function AssignmentsTab({ events, formatDate, onRefresh }) {
+  const { isPro, requirePro } = usePlan()
   const assignedEvents = events.filter(event => event.assignments && event.assignments.length > 0)
   const assignments = assignedEvents.flatMap(event => 
     event.assignments.map(assignment => ({
       ...assignment,
       eventTitle: event.title,
       eventDate: event.eventDate,
-      eventType: event.eventType
+      eventType: event.eventType,
+      location: event.location
     }))
   )
 
+  const [payFor, setPayFor] = useState(null)
+  const [exporting, setExporting] = useState(false)
+
+  const markPaid = async (assignment) => {
+    const response = await fetch(`/api/assignments/${assignment.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'paid' }),
+    })
+    if (!response.ok) {
+      toast({ title: 'Error', description: 'Could not mark as paid. Please try again.', variant: 'destructive', duration: 3000 })
+      return
+    }
+    onRefresh?.()
+    toast({ title: 'Marked as paid', description: `${assignment.teamLeader?.name || 'Team leader'} · ${assignment.eventTitle}`, duration: 3000 })
+  }
+
+  const exportHeader = ['Event', 'Event date', 'Type', 'Team leader', 'Email', 'UPI ID', 'Staff', 'Hours', 'Base pay', 'Overtime pay', 'Commission', 'Total wage', 'Status']
+  const exportRows = () =>
+    assignments.map((a) => [
+      a.eventTitle,
+      a.eventDate ? new Date(a.eventDate).toLocaleString('en-IN') : '',
+      a.eventType || '',
+      a.teamLeader?.name || '',
+      a.teamLeader?.email || '',
+      a.teamLeader?.upi_id || '',
+      a.staffAssigned ?? '',
+      a.actualHours || a.assignedHours || '',
+      a.basePay ?? '',
+      a.overtimePay ?? '',
+      a.commission ?? '',
+      a.totalWage ?? '',
+      a.status || '',
+    ])
+  const stamp = new Date().toISOString().slice(0, 10)
+  const exportSheets = async () => {
+    setExporting(true)
+    try {
+      const url = await exportToGoogleSheets(`Financify wages ${stamp}`, exportHeader, exportRows())
+      window.open(url, '_blank', 'noopener')
+      toast({ title: 'Exported to Google Sheets', description: 'Opened in a new tab.', duration: 3000 })
+    } catch (e) {
+      toast({ title: 'Google Sheets export failed', description: e.message, variant: 'destructive', duration: 5000 })
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const [assignFilter, setAssignFilter] = useState('unpaid')
+  const payOf = (a) => Number(a.totalWage || 0)
+  const unpaid = assignments.filter((a) => a.status !== 'paid')
+  const shown = assignFilter === 'unpaid' ? unpaid : assignFilter === 'paid' ? assignments.filter((a) => a.status === 'paid') : assignments
+  const sorted = [...shown].sort((a, b) => new Date(b.eventDate) - new Date(a.eventDate))
+  const hhmm = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+  const wageSlip = async (assignment) => {
+    try {
+      await generateProfessionalWageSlip(assignment)
+    } catch (error) {
+      console.warn('Professional PDF generator failed, using simple generator:', error)
+      await generateSimpleWageSlip(assignment)
+    }
+  }
+
   return (
-    <Card className="shadow-lg border-0">
-      <CardHeader className="bg-gradient-to-r from-gray-50 to-white rounded-t-lg">
-        <CardTitle className="flex items-center gap-2">
-          <Users className="h-5 w-5 text-blue-600" />
-          Staff Assignments & Wage Calculator
-        </CardTitle>
-        <CardDescription>
-          Track assigned staff and calculate wages automatically with detailed breakdowns
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="pt-6">
-        <Alert className="mb-6 border-blue-200 bg-blue-50">
-          <AlertTriangle className="h-4 w-4 text-blue-600" />
-          <AlertDescription className="text-blue-800">
-            <strong>Wage Structure:</strong> ₹350 for 7 hours standard duty + ₹50 per hour overtime + TL commission based on team size
-          </AlertDescription>
-        </Alert>
-        
+    <div className="space-y-5">
+      <UpiPayDialog
+        open={!!payFor}
+        onOpenChange={(o) => !o && setPayFor(null)}
+        payee={payFor ? { name: payFor.teamLeader?.name, upi: payFor.teamLeader?.upi_id } : null}
+        amount={payFor ? payOf(payFor) : 0}
+        note={payFor ? `Wages · ${payFor.eventTitle}` : ''}
+        onMarkPaid={() => markPaid(payFor)}
+      />
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatTile icon={Briefcase} label="Assignments" value={assignments.length} />
+        <StatTile icon={CalendarClock} label="To pay" value={inr(unpaid.reduce((s, a) => s + payOf(a), 0))} hint={`${unpaid.length} unpaid`} />
+        <StatTile icon={CircleDollarSign} label="Paid out" value={inr(assignments.filter((a) => a.status === 'paid').reduce((s, a) => s + payOf(a), 0))} />
+        <StatTile icon={Users} label="Staff placed" value={assignments.reduce((s, a) => s + (Number(a.staffAssigned) || 0), 0)} />
+      </div>
+
+      <SectionCard
+        icon={Wallet}
+        title="Wages"
+        description="₹350 for a 7-hour shift + ₹50 per overtime hour + team leader commission"
+        action={assignments.length > 0 && (
+          <>
+            <Button variant="outline" size="sm" onClick={() => downloadCsv(`financify-wages-${stamp}.csv`, exportHeader, exportRows())}>
+              <Download className="h-4 w-4" /> CSV
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => requirePro(exportSheets, 'Google Sheets export')} disabled={exporting}>
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 text-emerald-600" />} Google Sheets{!isPro && <ProBadge />}
+            </Button>
+          </>
+        )}
+      >
         {assignments.length === 0 ? (
-          <div className="text-center py-12">
-            <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600 text-lg">No assignments yet</p>
-            <p className="text-gray-500">Assignments will appear here once events are assigned to team leaders</p>
-          </div>
+          <KitEmpty icon={Briefcase} title="No assignments yet" text="Assign a team leader from an event's replies and they show up here." />
         ) : (
-          <div className="overflow-x-auto">
-            <div className="min-w-full">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-gray-50">
-                    <TableHead className="font-semibold min-w-[200px]">Event Details</TableHead>
-                    <TableHead className="font-semibold min-w-[150px]">Team Leader</TableHead>
-                    <TableHead className="font-semibold">Staff</TableHead>
-                    <TableHead className="font-semibold">Hours</TableHead>
-                    <TableHead className="font-semibold min-w-[180px]">Wage Calculation</TableHead>
-                    <TableHead className="font-semibold min-w-[120px]">Time Tracking</TableHead>
-                    <TableHead className="font-semibold">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {assignments.map((assignment, index) => (
-                    <TableRow key={assignment.id} className={`${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'} hover:bg-gray-100 transition-colors`}>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <p className="font-semibold text-gray-900 break-words">{assignment.eventTitle}</p>
-                          <div className="flex items-center space-x-2 text-sm text-gray-600">
-                            <Calendar className="h-3 w-3 flex-shrink-0" />
-                            <span className="break-words">{formatDate(assignment.eventDate)}</span>
+          <div className="space-y-4">
+            <Segmented
+              value={assignFilter}
+              onChange={setAssignFilter}
+              options={[
+                { id: 'unpaid', label: 'To pay', count: unpaid.length },
+                { id: 'paid', label: 'Paid', count: assignments.length - unpaid.length },
+                { id: 'all', label: 'All', count: assignments.length },
+              ]}
+            />
+            {sorted.length === 0 ? (
+              <KitEmpty icon={CheckCircle} title={assignFilter === 'unpaid' ? 'Everyone is paid' : 'Nothing paid yet'} />
+            ) : (
+              <ul className="space-y-3">
+                {sorted.map((assignment) => {
+                  const hours = Number(assignment.actualHours || assignment.assignedHours) || 0
+                  const ot = hours > 7 ? hours - 7 : 0
+                  const logged = assignment.entryTime && assignment.exitTime
+                  const parts = [
+                    `Base ${inr(assignment.basePay || 0)}`,
+                    Number(assignment.overtimePay) > 0 && `OT ${inr(assignment.overtimePay)}`,
+                    Number(assignment.commission) > 0 && `Commission ${inr(assignment.commission)}`,
+                  ].filter(Boolean)
+                  return (
+                    <li key={assignment.id} className="flex flex-col gap-4 rounded-2xl border border-border p-4 lg:flex-row lg:items-center">
+                      <div className="flex min-w-0 flex-1 items-start gap-4">
+                        <DateChip date={assignment.eventDate} muted={startOfDay(assignment.eventDate) < startOfDay(new Date())} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate font-semibold">{assignment.eventTitle}</p>
+                            <StatusPill status={assignment.status} />
                           </div>
-                          <Badge variant="outline" className="text-xs">
-                            {assignment.eventType}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white text-sm font-medium flex-shrink-0">
-                            {assignment.teamLeader?.name?.charAt(0)}
-                          </div>
-                          <span className="font-medium break-words">{assignment.teamLeader?.name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center space-x-2">
-                          <Users className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                          <span className="font-medium">{assignment.staffAssigned}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <div className="flex items-center space-x-2">
-                            <Clock className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                            <span className="font-medium">{assignment.actualHours || assignment.assignedHours}h</span>
-                          </div>
-                          {assignment.actualHours > 7 && (
-                            <Badge variant="outline" className="text-xs text-orange-600 bg-orange-50 border-orange-200">
-                              +{(assignment.actualHours - 7).toFixed(1)}h OT
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="space-y-2">
-                          <div className="flex items-center space-x-2">
-                            <DollarSign className="h-4 w-4 text-green-600 flex-shrink-0" />
-                            <span className="font-bold text-lg text-green-600">₹{assignment.totalWage?.toLocaleString('en-IN')}</span>
-                          </div>
-                          <div className="text-xs text-gray-600 space-y-1">
-                            <div>Base: ₹{assignment.basePay?.toLocaleString('en-IN')}</div>
-                            {assignment.overtimePay > 0 && (
-                              <div>OT: ₹{assignment.overtimePay?.toLocaleString('en-IN')}</div>
-                            )}
-                            {assignment.commission && (
-                              <div>Comm: ₹{assignment.commission?.toLocaleString('en-IN')}</div>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          {assignment.entryTime && assignment.exitTime ? (
-                            <div className="text-xs text-gray-600">
-                              <div className="flex items-center gap-1">
-                                <Play className="h-3 w-3 text-green-600 flex-shrink-0 fill-current" />
-                                <span>{new Date(assignment.entryTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <Square className="h-3 w-3 text-red-600 flex-shrink-0 fill-current" />
-                                <span>{new Date(assignment.exitTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
-                              </div>
-                              <div className="flex gap-1 mt-2">
-                                <Badge variant="outline" className="text-xs text-green-600 bg-green-50 border-green-200">
-                                  Completed
-                                </Badge>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={async () => {
-                                    try {
-                                      await generateProfessionalWageSlip(assignment)
-                                    } catch (error) {
-                                      console.warn('Professional PDF generator failed, using simple generator:', error)
-                                      await generateSimpleWageSlip(assignment)
-                                    }
-                                  }}
-                                  className="h-5 px-2 text-xs"
-                                >
-                                  <FileText className="h-3 w-3 mr-1" />
-                                  PDF
-                                </Button>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex items-center text-xs text-gray-500">
-                              <Clock className="h-3 w-3 mr-1 flex-shrink-0" />
-                              Pending
-                            </div>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col items-start gap-2">
-                          <Badge 
-                            variant={assignment.status === 'paid' ? 'default' : 'outline'}
-                            className={`${
-                              assignment.status === 'paid' 
-                                ? 'bg-green-500 hover:bg-green-600 text-white' 
-                                : 'text-gray-600 bg-gray-50 border-gray-200'
-                            } capitalize`}
-                          >
-                            {assignment.status}
-                          </Badge>
-                          {assignment.status !== 'paid' && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={async () => {
-                                try {
-                                  const response = await fetch(`/api/assignments/${assignment.id}`, {
-                                    method: 'PUT',
-                                    headers: {
-                                      'Content-Type': 'application/json',
-                                    },
-                                    body: JSON.stringify({ status: 'paid' }),
-                                  });
-                                  
-                                  if (!response.ok) {
-                                    throw new Error('Failed to update assignment status');
-                                  }
-                                  
-                                  // Refresh the assignments list
-                                  refetchEvents();
-                                  toast({
-                                    title: "Payment Processed",
-                                    description: `Payment marked as completed for ${assignment.teamLeader?.name || 'team leader'} on ${assignment.eventTitle || 'event'}.`,
-                                    duration: 3000,
-                                  });
-                                } catch (error) {
-                                  console.error('Error updating assignment status:', error);
-                                  toast({
-                                    title: "Error",
-                                    description: "Failed to process payment. Please try again.",
-                                    variant: "destructive",
-                                    duration: 3000,
-                                  });
-                                }
-                              }}
-                              className="h-6 px-2 text-xs mt-1"
+                          <div className="mt-1 flex items-center gap-2 text-sm">
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-forest text-[11px] font-semibold text-blue-200">
+                              {assignment.teamLeader?.name?.charAt(0)?.toUpperCase() || '?'}
+                            </span>
+                            <span className="truncate font-medium">{assignment.teamLeader?.name || 'Team leader'}</span>
+                            <a
+                              href={whatsappUrl(
+                                assignmentShareText({
+                                  name: assignment.teamLeader?.name?.split(' ')[0],
+                                  eventTitle: assignment.eventTitle,
+                                  eventDate: assignment.eventDate,
+                                  location: assignment.location,
+                                  staffAssigned: assignment.staffAssigned,
+                                  hours: assignment.assignedHours,
+                                }),
+                                assignment.teamLeader?.phone
+                              )}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={assignment.teamLeader?.phone ? 'Message on WhatsApp' : 'Share on WhatsApp (no phone number saved)'}
+                              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[#25D366] transition hover:bg-[#25D366]/10"
                             >
-                              Pay Now
+                              <WhatsAppIcon className="h-4 w-4" />
+                            </a>
+                          </div>
+                          <div className="mt-2.5 flex flex-wrap gap-2">
+                            <InfoChip icon={Users}>{assignment.staffAssigned} staff</InfoChip>
+                            <InfoChip icon={Clock}>{hours}h{ot > 0 ? ` · +${ot.toFixed(1)} OT` : ''}</InfoChip>
+                            <InfoChip icon={CalendarClock}>{logged ? `${hhmm(assignment.entryTime)} – ${hhmm(assignment.exitTime)}` : 'Time not logged'}</InfoChip>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-3 lg:justify-end">
+                        <div className="lg:text-right">
+                          <p className="text-lg font-bold tabular-nums">{inr(payOf(assignment))}</p>
+                          <p className="text-[11px] text-muted-foreground">{parts.join(' · ')}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {logged && (
+                            <Button size="sm" variant="outline" onClick={() => requirePro(() => wageSlip(assignment), 'PDF wage slips')}>
+                              <FileText className="h-3.5 w-3.5" /> Wage slip{!isPro && <ProBadge />}
+                            </Button>
+                          )}
+                          {assignment.status !== 'paid' && assignment.teamLeader?.upi_id && payOf(assignment) > 0 && (
+                            <Button size="sm" onClick={() => requirePro(() => setPayFor(assignment), 'Paying wages by UPI')}>
+                              <IndianRupee className="h-3.5 w-3.5" /> Pay via UPI{!isPro && <ProBadge className="bg-white/20 text-white dark:text-white" />}
+                            </Button>
+                          )}
+                          {assignment.status !== 'paid' && (
+                            <Button size="sm" variant="outline" onClick={() => markPaid(assignment)}>
+                              <CheckCircle className="h-3.5 w-3.5" /> Mark paid
                             </Button>
                           )}
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </SectionCard>
+    </div>
   )
 }
 
 // Create Event Dialog Component
-function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErrors, onSubmit, loading, onReset }) {
+function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErrors, onSubmit, loading, onReset, onOpenBilling }) {
   const handleClose = () => {
     onOpenChange(false)
     onReset()
@@ -1885,205 +1836,86 @@ function CreateEventDialog({ open, onOpenChange, formData, setFormData, formErro
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="lg-scroll max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold">Create New Event</DialogTitle>
-          <DialogDescription className="text-base">
-            Enter comprehensive event details to notify team leaders and collect availability responses.
+          <DialogTitle className="text-xl">New event</DialogTitle>
+          <DialogDescription>
+            Team leaders are notified and can reply with how many staff they can bring.
           </DialogDescription>
         </DialogHeader>
         
-        <form onSubmit={onSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <Label htmlFor="title" className="text-sm font-semibold">
-                Event Title <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="title"
-                value={formData.title}
-                onChange={(e) => setFormData({...formData, title: e.target.value})}
-                placeholder="Corporate Conference Setup"
-                className={`h-12 transition-all ${
-                  formErrors.title ? 'border-red-300 focus:border-red-500' : 'focus:border-blue-500'
-                }`}
-                required
-              />
-              {formErrors.title && (
-                <p className="text-red-500 text-sm">{formErrors.title}</p>
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          {formErrors._form && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span className="flex-1">{formErrors._form}</span>
+              {formErrors._plan && onOpenBilling && (
+                <Button type="button" size="sm" variant="outline" onClick={onOpenBilling}><Crown className="h-3.5 w-3.5" /> See plans</Button>
               )}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="client" className="text-sm font-semibold">
-                Client Name <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="client"
-                value={formData.client}
-                onChange={(e) => setFormData({...formData, client: e.target.value})}
-                placeholder="Tech Corp Ltd"
-                className={`h-12 transition-all ${
-                  formErrors.client ? 'border-red-300 focus:border-red-500' : 'focus:border-blue-500'
-                }`}
-                required
-              />
-              {formErrors.client && (
-                <p className="text-red-500 text-sm">{formErrors.client}</p>
-              )}
+          )}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FieldBox id="title" label="Event title *" icon={Type} required value={formData.title}
+              onChange={(e) => setFormData({ ...formData, title: e.target.value })} placeholder="Corporate Conference Setup" error={formErrors.title} />
+            <FieldBox id="client" label="Client *" icon={Building} required value={formData.client}
+              onChange={(e) => setFormData({ ...formData, client: e.target.value })} placeholder="Tech Corp Ltd" error={formErrors.client} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label className="pl-1 text-xs font-medium text-muted-foreground">Event type *</Label>
+            <Select value={formData.eventType} onValueChange={(value) => setFormData({ ...formData, eventType: value })}>
+              <SelectTrigger className={`h-[60px] rounded-2xl px-4 ${formErrors.eventType ? 'border-rose-400' : ''}`}>
+                <SelectValue placeholder="Select event type" />
+              </SelectTrigger>
+              <SelectContent>
+                {['Corporate Event', 'Wedding', 'Hotel Service', 'Catering', 'Conference', 'Other'].map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {formErrors.eventType && <p className="pl-1 text-xs font-medium text-rose-600 dark:text-rose-400">{formErrors.eventType}</p>}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="eventDate" className="pl-1 text-xs font-medium text-muted-foreground">Starts *</Label>
+              <DateTimePicker id="eventDate" value={formData.eventDate} onChange={(v) => setFormData({ ...formData, eventDate: v })}
+                invalid={!!formErrors.eventDate} placeholder="Pick event date & time" clearable={false} className="h-[60px] rounded-2xl" />
+              {formErrors.eventDate && <p className="pl-1 text-xs font-medium text-rose-600 dark:text-rose-400">{formErrors.eventDate}</p>}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="endDate" className="pl-1 text-xs font-medium text-muted-foreground">Ends <span className="font-normal">(optional)</span></Label>
+              <DateTimePicker id="endDate" value={formData.endDate} min={formData.eventDate || undefined} onChange={(v) => setFormData({ ...formData, endDate: v })}
+                invalid={!!formErrors.endDate} placeholder="Pick end time" defaultHour={17} className="h-[60px] rounded-2xl" />
+              <p className={`pl-1 text-xs ${formErrors.endDate ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}>
+                {formErrors.endDate || 'Used for calendars. Leave empty for 7 hours.'}
+              </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2">
-              <Label htmlFor="eventType" className="text-sm font-semibold">
-                Event Type <span className="text-red-500">*</span>
-              </Label>
-              <Select 
-                value={formData.eventType} 
-                onValueChange={(value) => setFormData({...formData, eventType: value})}
-              >
-                <SelectTrigger className={`h-12 transition-all ${
-                  formErrors.eventType ? 'border-red-300 focus:border-red-500' : 'focus:border-blue-500'
-                }`}>
-                  <SelectValue placeholder="Select event type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Corporate Event">Corporate Event</SelectItem>
-                  <SelectItem value="Wedding">Wedding</SelectItem>
-                  <SelectItem value="Hotel Service">Hotel Service</SelectItem>
-                  <SelectItem value="Catering">Catering</SelectItem>
-                  <SelectItem value="Conference">Conference</SelectItem>
-                  <SelectItem value="Other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-              {formErrors.eventType && (
-                <p className="text-red-500 text-sm">{formErrors.eventType}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="eventDate" className="text-sm font-semibold">
-                Date & Time <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="eventDate"
-                type="datetime-local"
-                value={formData.eventDate}
-                onChange={(e) => setFormData({...formData, eventDate: e.target.value})}
-                className={`h-12 transition-all ${
-                  formErrors.eventDate ? 'border-red-300 focus:border-red-500' : 'focus:border-blue-500'
-                }`}
-                required
-              />
-              {formErrors.eventDate && (
-                <p className="text-red-500 text-sm">{formErrors.eventDate}</p>
-              )}
-            </div>
+          <FieldBox id="location" label="Location *" icon={MapPin} required value={formData.location}
+            onChange={(e) => setFormData({ ...formData, location: e.target.value })} placeholder="Grand Hotel, Mumbai" error={formErrors.location} />
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <FieldBox id="staffNeeded" label="Staff needed *" icon={Users} type="number" inputMode="numeric" min="1" required value={formData.staffNeeded}
+              onChange={(e) => setFormData({ ...formData, staffNeeded: e.target.value })} placeholder="8" error={formErrors.staffNeeded} />
+            <FieldBox id="expectedRevenue" label="Expected revenue (₹)" icon={IndianRupee} type="number" inputMode="numeric" min="0" value={formData.expectedRevenue}
+              onChange={(e) => setFormData({ ...formData, expectedRevenue: e.target.value })} placeholder="50000" />
+            <FieldBox id="budgetAllocated" label="Budget (₹)" icon={Wallet} type="number" inputMode="numeric" min="0" value={formData.budgetAllocated}
+              onChange={(e) => setFormData({ ...formData, budgetAllocated: e.target.value })} placeholder="35000" />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="location" className="text-sm font-semibold">
-              Location <span className="text-red-500">*</span>
-            </Label>
-            <Input
-              id="location"
-              value={formData.location}
-              onChange={(e) => setFormData({...formData, location: e.target.value})}
-              placeholder="Grand Hotel, Mumbai"
-              className={`h-12 transition-all ${
-                formErrors.location ? 'border-red-300 focus:border-red-500' : 'focus:border-blue-500'
-              }`}
-              required
-            />
-            {formErrors.location && (
-              <p className="text-red-500 text-sm">{formErrors.location}</p>
-            )}
+          <div className="space-y-1.5">
+            <Label htmlFor="requirements" className="pl-1 text-xs font-medium text-muted-foreground">Special requirements <span className="font-normal">(optional)</span></Label>
+            <Textarea id="requirements" value={formData.requirements} onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
+              placeholder="Dress code, equipment, skills or instructions for the team…" rows={3} className="resize-none rounded-2xl" />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="space-y-2">
-              <Label htmlFor="staffNeeded" className="text-sm font-semibold">
-                Staff Needed <span className="text-red-500">*</span>
-              </Label>
-              <Input
-                id="staffNeeded"
-                type="number"
-                value={formData.staffNeeded}
-                onChange={(e) => setFormData({...formData, staffNeeded: e.target.value})}
-                placeholder="8"
-                min="1"
-                className={`h-12 transition-all ${
-                  formErrors.staffNeeded ? 'border-red-300 focus:border-red-500' : 'focus:border-blue-500'
-                }`}
-                required
-              />
-              {formErrors.staffNeeded && (
-                <p className="text-red-500 text-sm">{formErrors.staffNeeded}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="expectedRevenue" className="text-sm font-semibold">Expected Revenue (₹)</Label>
-              <Input
-                id="expectedRevenue"
-                type="number"
-                value={formData.expectedRevenue}
-                onChange={(e) => setFormData({...formData, expectedRevenue: e.target.value})}
-                placeholder="50000"
-                min="0"
-                className="h-12 focus:border-blue-500 transition-all"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="budgetAllocated" className="text-sm font-semibold">Budget Allocated (₹)</Label>
-              <Input
-                id="budgetAllocated"
-                type="number"
-                value={formData.budgetAllocated}
-                onChange={(e) => setFormData({...formData, budgetAllocated: e.target.value})}
-                placeholder="35000"
-                min="0"
-                className="h-12 focus:border-blue-500 transition-all"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="requirements" className="text-sm font-semibold">Special Requirements</Label>
-            <Textarea
-              id="requirements"
-              value={formData.requirements}
-              onChange={(e) => setFormData({...formData, requirements: e.target.value})}
-              placeholder="Any special equipment, skills, or instructions for the team..."
-              rows={4}
-              className="resize-none focus:border-blue-500 transition-all"
-            />
-          </div>
-
-          <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-4 pt-6 border-t">
-            <Button 
-              type="button" 
-              variant="outline" 
-              onClick={handleClose}
-              className="px-8 py-3 transition-all hover:bg-gray-50"
-              disabled={loading}
-            >
-              Cancel
-            </Button>
-            <Button 
-              type="submit"
-              className="px-8 py-3 bg-blue-600 hover:bg-blue-700 transition-all shadow-md hover:shadow-lg"
-              disabled={loading}
-            >
-              {loading ? (
-                <>
-                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                <>
-                <Plus className="h-4 w-4 mr-2" />
-              Create Event
-                </>
-              )}
+          <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-[28px] border-t border-border bg-card px-6 py-4 sm:-bottom-7 sm:-mx-7 sm:-mb-7 sm:px-7 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={handleClose} disabled={loading}>Cancel</Button>
+            <Button type="submit" disabled={loading} className="px-6">
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {loading ? 'Creating…' : 'Create event'}
             </Button>
           </div>
         </form>
@@ -2098,110 +1930,67 @@ function EventResponsesDialog({ selectedEvent, onOpenChange, eventResponses, onC
 
   return (
     <Dialog open={!!selectedEvent} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="lg-scroll max-h-[92vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-xl lg:text-2xl font-bold flex items-center gap-2">
-            <Users className="h-6 w-6 text-blue-600" />
-            <span className="break-words">Team Leader Responses - {selectedEvent?.title}</span>
-          </DialogTitle>
-          <DialogDescription className="text-base">
-            Review responses and assign team leaders to this event. Click "Assign" to confirm team leader allocation.
+          <DialogTitle className="text-xl">Replies for {selectedEvent?.title}</DialogTitle>
+          <DialogDescription>
+            {formatDate(selectedEvent.eventDate)} · {selectedEvent.location}. Assign a team leader who is available.
           </DialogDescription>
         </DialogHeader>
-        
-        <div className="space-y-6">
-          {/* Event Summary Card */}
-          <Card className="bg-gradient-to-r from-blue-50 to-purple-50 border-blue-200">
-            <CardContent className="pt-6">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="text-center">
-                  <div className="text-xl lg:text-2xl font-bold text-blue-600">{selectedEvent?.staffNeeded}</div>
-                  <div className="text-xs lg:text-sm text-gray-600">Staff Needed</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-xl lg:text-2xl font-bold text-green-600">{eventResponses.filter(r => r.available).length}</div>
-                  <div className="text-xs lg:text-sm text-gray-600">Available TLs</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-xl lg:text-2xl font-bold text-purple-600">
-                    {eventResponses.filter(r => r.available).reduce((sum, r) => sum + (r.staffCount || 0), 0)}
-                  </div>
-                  <div className="text-xs lg:text-sm text-gray-600">Total Available Staff</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-xl lg:text-2xl font-bold text-orange-600">₹{selectedEvent?.expectedRevenue?.toLocaleString('en-IN')}</div>
-                  <div className="text-xs lg:text-sm text-gray-600">Expected Revenue</div>
-                </div>
+
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: 'Staff needed', value: selectedEvent?.staffNeeded ?? 0 },
+              { label: 'Available leaders', value: eventResponses.filter((r) => r.available).length },
+              { label: 'Staff offered', value: eventResponses.filter((r) => r.available).reduce((sum, r) => sum + (r.staffCount || 0), 0) },
+              { label: 'Revenue', value: selectedEvent?.expectedRevenue ? inr(selectedEvent.expectedRevenue) : '—' },
+            ].map((d) => (
+              <div key={d.label} className="rounded-2xl bg-surface px-3.5 py-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{d.label}</p>
+                <p className="mt-1 text-xl font-bold tabular-nums">{d.value}</p>
               </div>
-            </CardContent>
-          </Card>
+            ))}
+          </div>
 
           {eventResponses.length === 0 ? (
-            <Card className="border-dashed border-2 border-gray-300">
-              <CardContent className="pt-12 pb-12 text-center">
-                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Users className="h-8 w-8 text-gray-400" />
-                </div>
-                <p className="text-gray-700 text-lg font-medium">No responses yet</p>
-                <p className="text-gray-500">Team leader responses will appear here as they come in</p>
-              </CardContent>
-            </Card>
+            <KitEmpty icon={Users} title="No replies yet" text="Team leader replies show up here as they come in." />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {eventResponses.map((response) => (
-                <Card key={response.id} className="border-gray-200 hover:shadow-md transition-shadow">
-                  <CardContent className="pt-6">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0">
-                          {response.teamLeader?.name?.charAt(0) || 'T'}
-                            </div>
-                            <div className="min-w-0">
-                          <p className="font-semibold break-words">{response.teamLeader?.name || 'Team Leader'}</p>
-                          <p className="text-xs text-gray-500 break-words">{response.teamLeader?.email}</p>
-                          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-600">
-                            <Badge variant="outline" className={`text-xs ${response.available ? 'text-green-700 bg-green-50 border-green-200' : 'text-red-700 bg-red-50 border-red-200'}`}>
-                              {response.available ? 'Available' : 'Not Available'}
-                          </Badge>
-                            {typeof response.staffCount === 'number' && (
-                              <span className="flex items-center gap-1">
-                                <Users className="h-3 w-3 text-gray-400" />
-                                {response.staffCount} staff
-                              </span>
-                            )}
-                            {response.respondedAt && (
-                              <span className="flex items-center gap-1">
-                                <Clock className="h-3 w-3 text-gray-400" />
-                                {formatDate(response.respondedAt)}
-                              </span>
-                            )}
-                          </div>
-                          </div>
+            <ul className="space-y-3">
+              {[...eventResponses].sort((a, b) => Number(b.available) - Number(a.available)).map((response) => (
+                <li key={response.id} className="rounded-2xl border border-border p-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-forest font-semibold text-blue-200">
+                      {response.teamLeader?.name?.charAt(0)?.toUpperCase() || 'T'}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-semibold">{response.teamLeader?.name || 'Team leader'}</p>
+                        <StatusPill status={response.available ? 'available' : 'unavailable'} />
                       </div>
-                      <div className="flex flex-col items-end gap-2">
-                            <Button
-                              size="sm"
-                          disabled={!response.available}
-                          onClick={() => {
-                            onCreateAssignment(selectedEvent.id, response.teamLeaderId, response.staffCount || 0)
-                            onOpenChange(false)
-                          }}
-                          className="hover:bg-blue-50 hover:border-blue-300"
-                          variant="outline"
-                        >
-                              Assign
-                            </Button>
-                      </div>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {response.teamLeader?.email}
+                        {response.respondedAt ? ` · replied ${new Date(response.respondedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
+                      </p>
                     </div>
-                    {response.message && (
-                      <div className="mt-4 p-3 bg-gray-50 rounded-lg text-sm text-gray-700 break-words">
-                        {response.message}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                    {response.available && <InfoChip icon={Users}>{response.staffCount || 0} staff</InfoChip>}
+                    <Button
+                      size="sm"
+                      disabled={!response.available}
+                      onClick={() => {
+                        onCreateAssignment(selectedEvent.id, response.teamLeaderId, response.staffCount || 0)
+                        onOpenChange(false)
+                      }}
+                    >
+                      <Check className="h-3.5 w-3.5" /> Assign
+                    </Button>
+                  </div>
+                  {response.message && (
+                    <p className="mt-3 break-words rounded-xl bg-surface px-3 py-2 text-sm italic text-muted-foreground">“{response.message}”</p>
+                  )}
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </DialogContent>

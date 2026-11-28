@@ -1,576 +1,265 @@
-"use client"
-import { useState, useEffect } from 'react'
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { Check, Copy, Crown, Hourglass, Loader2, Mail, MailPlus, RefreshCw, Trash2, UserCheck, Users, UserX, UserPlus } from 'lucide-react'
+import { EmptyState, FieldBox, Segmented, SectionCard, StatTile, StatusPill } from './tl-kit'
+import { usePlan } from './billing'
+import { cleanPlanError, isPlanLimitError } from '@/lib/plans'
+import { dbOperations } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { 
-  Plus, Users, UserPlus, Eye, EyeOff, Copy, Trash2, Edit, 
-  Phone, Mail, Calendar, Shield, CheckCircle, XCircle, Search, Filter 
-} from 'lucide-react'
-import { userManagement } from '@/lib/userManagement'
+import { toast } from '@/hooks/use-toast'
 
+const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', team_leader: 'Team leader' }
+const inviteUrl = (token) => `${typeof window !== 'undefined' ? window.location.origin : ''}/invite/${token}`
+const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
+
+function CopyButton({ text, label = 'Copy link', size = 'sm', variant = 'outline' }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Button
+      type="button"
+      size={size}
+      variant={variant}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text)
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1800)
+        } catch (e) {
+          window.prompt('Copy this link:', text)
+        }
+      }}
+    >
+      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? 'Copied' : label}
+    </Button>
+  )
+}
+
+// Team page for admins: invite people by email (one-time link), see pending
+// invites, and activate/deactivate members of the current business.
 export default function UserManagement() {
-  const [teamLeaders, setTeamLeaders] = useState([])
+  const { openBilling } = usePlan()
+  const [members, setMembers] = useState([])
+  const [invites, setInvites] = useState([])
   const [loading, setLoading] = useState(true)
-  const [showCreateForm, setShowCreateForm] = useState(false)
-  const [showCredentials, setShowCredentials] = useState({})
-  const [selectedUser, setSelectedUser] = useState(null)
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
-  const [searchTerm, setSearchTerm] = useState('')
-  const [filterStatus, setFilterStatus] = useState('all')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState('team_leader')
+  const [inviting, setInviting] = useState(false)
+  const [inviteError, setInviteError] = useState('')
+  const [newLink, setNewLink] = useState(null)
+  const [busyId, setBusyId] = useState(null)
+  const me = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('currentUser') || '{}') : {}
 
-  // Form data for creating new team leader
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    password: ''
-  })
-  const [formErrors, setFormErrors] = useState({})
-  const [submitting, setSubmitting] = useState(false)
-  const [createdUser, setCreatedUser] = useState(null)
-
-  // Load team leaders
-  const loadTeamLeaders = async () => {
+  const load = useCallback(async () => {
     setLoading(true)
-    try {
-      const { data, error } = await userManagement.getTeamLeaders()
-      if (error) {
-        console.error('Failed to load team leaders:', error)
-      } else {
-        setTeamLeaders(data || [])
-      }
-    } catch (error) {
-      console.error('Error loading team leaders:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    loadTeamLeaders()
+    const [{ data: users }, { data: pending }] = await Promise.all([
+      dbOperations.getUsers(),
+      dbOperations.getPendingInvitations(),
+    ])
+    setMembers(users || [])
+    setInvites(pending || [])
+    setLoading(false)
   }, [])
 
-  // Handle form submission
-  const handleSubmit = async (e) => {
+  useEffect(() => { load() }, [load])
+
+  const sendInvite = async (e) => {
     e.preventDefault()
-    
-    // Validate form data
-    const validation = userManagement.validateUserData(formData)
-    if (!validation.isValid) {
-      setFormErrors(validation.errors)
+    setInviteError('')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setInviteError('Enter a valid email address')
+    setInviting(true)
+    const { data, error } = await dbOperations.inviteMember(email.trim(), role)
+    setInviting(false)
+    if (error) return setInviteError(cleanPlanError(error.message?.replace(/^.*exception:\s*/i, '')) || 'Could not add this person')
+    setNewLink({ email: email.trim().toLowerCase(), url: inviteUrl(data.token) })
+    setEmail('')
+    load()
+  }
+
+  const toggleActive = async (member) => {
+    setBusyId(member.id)
+    const { error } = await dbOperations.updateUser(member.id, { isActive: !member.isActive })
+    setBusyId(null)
+    if (error) {
+      toast({ title: 'Could not update member', description: error.message, variant: 'destructive' })
       return
     }
-
-    setSubmitting(true)
-    setFormErrors({})
-
-    try {
-      // Generate password if not provided
-      const password = formData.password || userManagement.generatePassword()
-      
-      const { data, error } = await userManagement.createTeamLeader({
-        ...formData,
-        password
-      })
-
-      if (error) {
-        setFormErrors({ submit: error.message || 'Failed to create team leader' })
-      } else {
-        // Show success with credentials
-        setCreatedUser({ ...data, password })
-        setFormData({ name: '', email: '', phone: '', password: '' })
-        setShowCreateForm(false)
-        loadTeamLeaders() // Refresh list
-      }
-    } catch (error) {
-      console.error('Create user error:', error)
-      setFormErrors({ submit: 'Failed to create team leader. Please try again.' })
-    } finally {
-      setSubmitting(false)
-    }
+    toast({ title: member.isActive ? 'Member deactivated' : 'Member reactivated', description: member.name })
+    load()
   }
 
-  // Handle user deactivation
-  const handleDeactivate = async (userId) => {
-    try {
-      const { error } = await userManagement.deactivateTeamLeader(userId)
-      if (error) {
-        console.error('Failed to deactivate user:', error)
-        alert('Failed to deactivate user. Please try again.')
-      } else {
-        loadTeamLeaders() // Refresh list
-        setShowDeleteDialog(false)
-        setSelectedUser(null)
-      }
-    } catch (error) {
-      console.error('Error deactivating user:', error)
-      alert('Failed to deactivate user. Please try again.')
-    }
+  const reinvite = async (invite) => {
+    setBusyId(invite.id)
+    const { data, error } = await dbOperations.inviteMember(invite.email, invite.role)
+    setBusyId(null)
+    if (error) return toast({ title: 'Could not invite again', description: error.message?.replace(/^.*exception:\s*/i, ''), variant: 'destructive' })
+    setNewLink({ email: invite.email, url: inviteUrl(data.token) })
+    load()
   }
 
-  // Handle user reactivation
-  const handleReactivate = async (userId) => {
-    try {
-      const { error } = await userManagement.updateTeamLeader(userId, { isActive: true })
-      if (error) {
-        console.error('Failed to reactivate user:', error)
-        alert('Failed to reactivate user. Please try again.')
-      } else {
-        loadTeamLeaders() // Refresh list
-      }
-    } catch (error) {
-      console.error('Error reactivating user:', error)
-      alert('Failed to reactivate user. Please try again.')
-    }
+  const revoke = async (invite) => {
+    setBusyId(invite.id)
+    await dbOperations.revokeInvitation(invite.id)
+    setBusyId(null)
+    load()
   }
 
-  // Copy credentials to clipboard
-  const copyCredentials = (text) => {
-    navigator.clipboard.writeText(text)
-    // Show a brief success indication
-    alert('Copied to clipboard!')
-  }
+  const shareText = (url) => `You've been added to our team on Financify. Open this link (or go to ${typeof window !== 'undefined' ? window.location.origin : ''} and enter your email) to create your password: ${url}`
 
-  // Copy full credentials
-  const copyFullCredentials = (user) => {
-    const credentials = `Email: ${user.email}\nPassword: ${user.password}`
-    navigator.clipboard.writeText(credentials)
-    alert('Credentials copied to clipboard!')
-  }
-
-  // Generate new password
-  const generatePassword = () => {
-    const newPassword = userManagement.generatePassword(12) // Longer password for better security
-    setFormData(prev => ({ ...prev, password: newPassword }))
-  }
-
-  // Filter team leaders based on search and status
-  const filteredTeamLeaders = teamLeaders.filter(tl => {
-    // Status filter
-    if (filterStatus === 'active' && !tl.isActive) return false
-    if (filterStatus === 'inactive' && tl.isActive) return false
-    
-    // Search filter
-    if (searchTerm) {
-      const search = searchTerm.toLowerCase()
-      return (
-        tl.name.toLowerCase().includes(search) ||
-        tl.email.toLowerCase().includes(search) ||
-        (tl.phone && tl.phone.includes(search))
-      )
-    }
-    
-    return true
-  })
+  const active = members.filter((m) => m.isActive).length
+  const leaders = members.filter((m) => m.orgRole === 'team_leader').length
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-900">Team Leader Management</h2>
-          <p className="text-gray-600">Create and manage team leader accounts</p>
-        </div>
-        <Button onClick={() => setShowCreateForm(true)} className="flex items-center space-x-2">
-          <UserPlus className="h-4 w-4" />
-          <span>Add Team Leader</span>
-        </Button>
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatTile icon={Users} label="Members" value={members.length} />
+        <StatTile icon={UserCheck} label="Active" value={active} />
+        <StatTile icon={Crown} label="Team leaders" value={leaders} />
+        <StatTile icon={Hourglass} label="Waiting for login" value={invites.length} />
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-blue-100 rounded-lg">
-                <Users className="h-6 w-6 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-600">Total Team Leaders</p>
-                <p className="text-2xl font-bold">{teamLeaders.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Invite */}
+      <SectionCard
+        icon={MailPlus}
+        title="Add someone"
+        description="They open Financify within 7 days, enter this email and create their own password. You can also send them a direct link."
+      >
+        <form onSubmit={sendInvite} className="flex flex-col gap-3 md:flex-row md:items-start">
+          <FieldBox
+            id="invite-email"
+            className="flex-1"
+            label="Email address"
+            icon={Mail}
+            type="email"
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); setInviteError('') }}
+            placeholder="teamleader@gmail.com"
+            aria-invalid={!!inviteError}
+            error={inviteError}
+          />
+          <Segmented
+            className="h-[60px] items-center"
+            value={role}
+            onChange={setRole}
+            options={[{ id: 'team_leader', label: 'Team leader' }, { id: 'admin', label: 'Admin' }]}
+          />
+          <Button type="submit" disabled={inviting} className="h-[60px] rounded-2xl px-6">
+            {inviting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+            Add
+          </Button>
+        </form>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-green-100 rounded-lg">
-                <CheckCircle className="h-6 w-6 text-green-600" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-600">Active</p>
-                <p className="text-2xl font-bold">
-                  {teamLeaders.filter(tl => tl.isActive).length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-red-100 rounded-lg">
-                <XCircle className="h-6 w-6 text-red-600" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-gray-600">Inactive</p>
-                <p className="text-2xl font-bold">
-                  {teamLeaders.filter(tl => !tl.isActive).length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Team Leaders List */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Team Leaders</CardTitle>
-          <CardDescription>Manage team leader accounts and credentials</CardDescription>
-          
-          {/* Search and Filter Bar */}
-          <div className="flex flex-col sm:flex-row gap-4 mt-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <Input
-                placeholder="Search by name, email, or phone..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant={filterStatus === 'all' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setFilterStatus('all')}
-              >
-                All ({teamLeaders.length})
-              </Button>
-              <Button
-                variant={filterStatus === 'active' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setFilterStatus('active')}
-              >
-                Active ({teamLeaders.filter(tl => tl.isActive).length})
-              </Button>
-              <Button
-                variant={filterStatus === 'inactive' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setFilterStatus('inactive')}
-              >
-                Inactive ({teamLeaders.filter(tl => !tl.isActive).length})
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-            </div>
-          ) : filteredTeamLeaders.length === 0 ? (
-            <div className="text-center py-8">
-              <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-              <p className="text-gray-600">
-                {searchTerm || filterStatus !== 'all' 
-                  ? 'No team leaders match your search criteria' 
-                  : 'No team leaders found'}
-              </p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredTeamLeaders.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell className="font-medium">{user.name}</TableCell>
-                    <TableCell>{user.email}</TableCell>
-                    <TableCell>{user.phone || 'N/A'}</TableCell>
-                    <TableCell>
-                      <Badge variant={user.isActive ? "default" : "secondary"}>
-                        {user.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {new Date(user.createdAt).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex space-x-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setShowCredentials({ ...showCredentials, [user.id]: !showCredentials[user.id] })}
-                          title="View credentials"
-                        >
-                          {showCredentials[user.id] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setSelectedUser(user)}
-                          title="Edit user"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        {user.isActive ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedUser(user)
-                              setShowDeleteDialog(true)
-                            }}
-                            title="Deactivate user"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleReactivate(user.id)}
-                            title="Reactivate user"
-                          >
-                            <CheckCircle className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Create Team Leader Dialog */}
-      <Dialog open={showCreateForm} onOpenChange={setShowCreateForm}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create New Team Leader</DialogTitle>
-            <DialogDescription>
-              Add a new team leader with login credentials
-            </DialogDescription>
-          </DialogHeader>
-          
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Full Name</Label>
-              <Input
-                id="name"
-                value={formData.name}
-                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                placeholder="Enter full name"
-              />
-              {formErrors.name && <p className="text-sm text-red-600">{formErrors.name}</p>}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                placeholder="Enter email address"
-              />
-              {formErrors.email && <p className="text-sm text-red-600">{formErrors.email}</p>}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="phone">Phone</Label>
-              <Input
-                id="phone"
-                value={formData.phone}
-                onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                placeholder="Enter phone number"
-              />
-              {formErrors.phone && <p className="text-sm text-red-600">{formErrors.phone}</p>}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <div className="flex space-x-2">
-                <Input
-                  id="password"
-                  type="text"
-                  value={formData.password}
-                  onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-                  placeholder="Auto-generated if empty"
-                />
-                <Button type="button" variant="outline" onClick={generatePassword}>
-                  Generate
+        {newLink && (
+          <div className="mt-4 rounded-2xl border border-brand/30 bg-brand/5 p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold"><Check className="h-4 w-4 text-brand" />{newLink.email} added</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Tell them to open <span className="font-medium text-foreground">{typeof window !== 'undefined' ? window.location.origin : ''}</span>, enter this email and create a password. Or send this direct link:
+            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <code className="flex-1 truncate rounded-xl border border-border bg-card px-3 py-2 text-xs">{newLink.url}</code>
+              <div className="flex gap-2">
+                <CopyButton text={newLink.url} variant="default" />
+                <Button asChild size="sm" variant="outline">
+                  <a href={`https://wa.me/?text=${encodeURIComponent(shareText(newLink.url))}`} target="_blank" rel="noreferrer">WhatsApp</a>
                 </Button>
               </div>
             </div>
+          </div>
+        )}
+        {inviteError && /upgrade in billing/i.test(inviteError) && (
+          <div className="mt-3">
+            <Button size="sm" variant="outline" onClick={openBilling}>See plans</Button>
+          </div>
+        )}
+      </SectionCard>
 
-            {formErrors.submit && (
-              <Alert>
-                <AlertDescription className="text-red-600">{formErrors.submit}</AlertDescription>
-              </Alert>
-            )}
-
-            <div className="flex justify-end space-x-2">
-              <Button type="button" variant="outline" onClick={() => setShowCreateForm(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={submitting}>
-                {submitting ? 'Creating...' : 'Create Team Leader'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Credentials Display */}
-      {createdUser && (
-        <Dialog open={!!createdUser} onOpenChange={() => setCreatedUser(null)}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <CheckCircle className="h-5 w-5 text-green-600" />
-                Team Leader Created Successfully
-              </DialogTitle>
-              <DialogDescription>
-                Save these credentials securely. The team leader will use them to log in to the Financify platform.
-              </DialogDescription>
-            </DialogHeader>
-            
-            <div className="space-y-4">
-              {/* User Info */}
-              <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                <h4 className="font-semibold text-blue-900 mb-3 flex items-center gap-2">
-                  <UserPlus className="h-4 w-4" />
-                  Account Details
-                </h4>
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-blue-700 font-medium">Name:</span>
-                    <span className="text-blue-900">{createdUser.name}</span>
+      {/* Pending invites */}
+      {invites.length > 0 && (
+        <SectionCard icon={Hourglass} title="Waiting for first login" description="Each person chooses whether to join. Invites expire after 7 days.">
+          <ul className="space-y-2.5">
+            {invites.map((inv) => {
+              const expired = new Date(inv.expires_at) < new Date()
+              const declined = !!inv.declined_at
+              return (
+                <li key={inv.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><Mail className="h-4 w-4" /></span>
+                  <div className="min-w-[12rem] flex-1">
+                    <p className="truncate font-medium">{inv.email}</p>
+                    <p className={`text-xs ${expired || declined ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}>
+                      {ROLE_LABEL[inv.role]} · {declined ? `Declined ${fmt(inv.declined_at)}` : expired ? 'Expired' : `Waiting · expires ${fmt(inv.expires_at)}`}
+                    </p>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-blue-700 font-medium">Email:</span>
-                    <span className="text-blue-900">{createdUser.email}</span>
-                  </div>
-                  {createdUser.phone && (
-                    <div className="flex justify-between">
-                      <span className="text-blue-700 font-medium">Phone:</span>
-                      <span className="text-blue-900">{createdUser.phone}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Login Credentials */}
-              <div className="p-4 bg-gray-50 rounded-lg border-2 border-gray-300">
-                <h4 className="font-semibold mb-3 flex items-center gap-2">
-                  <Shield className="h-4 w-4" />
-                  Login Credentials
-                </h4>
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-xs text-gray-600 block mb-1">Email Address</label>
-                    <div className="flex items-center gap-2">
-                      <Input value={createdUser.email} readOnly className="bg-white" />
-                      <Button size="sm" variant="outline" onClick={() => copyCredentials(createdUser.email)} title="Copy email">
-                        <Copy className="h-3 w-3" />
+                  <div className="flex gap-2">
+                    {!expired && !declined && <CopyButton text={inviteUrl(inv.token)} />}
+                    {(expired || declined) && (
+                      <Button size="sm" variant="outline" disabled={busyId === inv.id} onClick={() => reinvite(inv)}>
+                        <RefreshCw className="h-3.5 w-3.5" /> Re-invite
                       </Button>
-                    </div>
+                    )}
+                    <Button size="sm" variant="ghost" disabled={busyId === inv.id} onClick={() => revoke(inv)}
+                      className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400">
+                      <Trash2 className="h-3.5 w-3.5" /> Revoke
+                    </Button>
                   </div>
-                  <div>
-                    <label className="text-xs text-gray-600 block mb-1">Password</label>
-                    <div className="flex items-center gap-2">
-                      <Input 
-                        value={createdUser.password} 
-                        readOnly 
-                        className="bg-white font-mono text-lg tracking-wider" 
-                      />
-                      <Button size="sm" variant="outline" onClick={() => copyCredentials(createdUser.password)} title="Copy password">
-                        <Copy className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  </div>
-                  <Button 
-                    variant="secondary" 
-                    size="sm" 
-                    className="w-full"
-                    onClick={() => copyFullCredentials(createdUser)}
-                  >
-                    <Copy className="h-3 w-3 mr-2" />
-                    Copy All Credentials
-                  </Button>
-                </div>
-              </div>
-              
-              <Alert className="border-yellow-300 bg-yellow-50">
-                <Shield className="h-4 w-4 text-yellow-600" />
-                <AlertDescription className="text-yellow-800">
-                  <strong>Important Security Notice:</strong>
-                  <ul className="list-disc list-inside mt-2 space-y-1 text-sm">
-                    <li>Share these credentials securely with the team leader</li>
-                    <li>The password cannot be recovered later</li>
-                    <li>Recommend the team leader to change their password after first login</li>
-                  </ul>
-                </AlertDescription>
-              </Alert>
-            </div>
-            
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => {
-                copyFullCredentials(createdUser)
-              }}>
-                <Copy className="h-4 w-4 mr-2" />
-                Copy & Close
-              </Button>
-              <Button onClick={() => setCreatedUser(null)}>
-                I've Saved the Credentials
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+                </li>
+              )
+            })}
+          </ul>
+        </SectionCard>
       )}
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Deactivate Team Leader</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to deactivate {selectedUser?.name}? They will no longer be able to access the system.
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="flex justify-end space-x-2">
-            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={() => handleDeactivate(selectedUser?.id)}>
-              Deactivate
-            </Button>
+      {/* Members */}
+      <SectionCard
+        icon={Users}
+        title="Members"
+        description={`${members.length} people in this business`}
+        action={
+          <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </Button>
+        }
+      >
+        {loading && members.length === 0 ? (
+          <div className="space-y-2.5">
+            {Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-muted" />)}
           </div>
-        </DialogContent>
-      </Dialog>
+        ) : members.length === 0 ? (
+          <EmptyState icon={Users} title="No members yet" text="Add someone above to get started." />
+        ) : (
+          <ul className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+            {members.map((m) => {
+              const isSelf = m.id === me.id
+              const isOwner = m.orgRole === 'owner'
+              return (
+                <li key={m.id} className={`flex min-w-0 items-center gap-3 rounded-2xl border border-border p-3 ${m.isActive ? '' : 'opacity-70'}`}>
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-forest text-sm font-semibold text-blue-200">
+                    {m.name?.charAt(0)?.toUpperCase() || '?'}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate font-semibold">{m.name}</p>
+                      {isSelf && <span className="text-xs text-muted-foreground">(you)</span>}
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${m.orgRole === 'team_leader' ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-blue-500/10 text-blue-700 dark:text-blue-300'}`}>
+                        {ROLE_LABEL[m.orgRole] || m.orgRole}
+                      </span>
+                      {!m.isActive && <StatusPill status="inactive" />}
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{m.email}{m.phone ? ` · ${m.phone}` : ''}</p>
+                  </div>
+                  {!isSelf && !isOwner && (
+                    <Button size="sm" variant="ghost" disabled={busyId === m.id} onClick={() => toggleActive(m)}
+                      className={m.isActive ? 'text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400' : ''}>
+                      {busyId === m.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : m.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
+                      {m.isActive ? 'Deactivate' : 'Reactivate'}
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </SectionCard>
     </div>
   )
 }

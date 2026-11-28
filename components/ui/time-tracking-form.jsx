@@ -1,11 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { DateTimePicker } from './date-time-picker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Clock, Play, Square, Calculator, DollarSign, Users, FileText } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -149,7 +149,8 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
 
   const setCurrentTime = (type) => {
     const now = new Date()
-    const timeString = now.toISOString().slice(0, 16) // Format: YYYY-MM-DDTHH:MM
+    // local time (toISOString would give UTC)
+    const timeString = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
     
     if (type === 'entry') {
       setEntryTime(timeString)
@@ -168,19 +169,7 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      <Card className="w-full">
-        <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50">
-          <CardTitle className="flex items-center gap-2 text-blue-800">
-            <Clock className="h-5 w-5" />
-            Time Tracking - {assignment.eventTitle || assignment.event?.title}
-          </CardTitle>
-          <CardDescription>
-            Record your entry and exit times to calculate accurate wages based on actual hours worked
-          </CardDescription>
-        </CardHeader>
-      
-      <CardContent className="pt-6">
+    <div className="space-y-6">
         <form onSubmit={handleSubmit} className="space-y-6">
           {error && (
             <Alert variant="destructive">
@@ -192,16 +181,15 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
             {/* Entry Time */}
             <div className="space-y-3">
               <Label htmlFor="entryTime" className="flex items-center gap-2">
-                <Play className="h-4 w-4 text-green-600" />
+                <Play className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                 Entry Time
               </Label>
               <div className="flex gap-2">
-                <Input
+                <DateTimePicker
                   id="entryTime"
-                  type="datetime-local"
                   value={entryTime}
-                  onChange={(e) => setEntryTime(e.target.value)}
-                  required
+                  onChange={setEntryTime}
+                  clearable={false}
                   className="flex-1"
                 />
                 <Button
@@ -215,7 +203,7 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
                 </Button>
               </div>
               {entryTime && (
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-muted-foreground">
                   Entered at: {formatTime(entryTime)}
                 </p>
               )}
@@ -224,16 +212,15 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
             {/* Exit Time */}
             <div className="space-y-3">
               <Label htmlFor="exitTime" className="flex items-center gap-2">
-                <Square className="h-4 w-4 text-red-600" />
+                <Square className="h-4 w-4 text-rose-600 dark:text-rose-400" />
                 Exit Time
               </Label>
               <div className="flex gap-2">
-                <Input
+                <DateTimePicker
                   id="exitTime"
-                  type="datetime-local"
                   value={exitTime}
-                  onChange={(e) => setExitTime(e.target.value)}
-                  required
+                  onChange={setExitTime}
+                  clearable={false}
                   className="flex-1"
                 />
                 <Button
@@ -247,7 +234,7 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
                 </Button>
               </div>
               {exitTime && (
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-muted-foreground">
                   Exited at: {formatTime(exitTime)}
                 </p>
               )}
@@ -257,7 +244,7 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
           {/* Break Time Input */}
           <div className="space-y-2">
             <Label htmlFor="breakTime" className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-gray-600" />
+              <Clock className="h-4 w-4 text-muted-foreground" />
               Break Time (minutes)
             </Label>
             <Input
@@ -270,13 +257,13 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
               max="120"
               className="h-12"
             />
-            <p className="text-xs text-gray-500">Enter break time in minutes (0-120)</p>
+            <p className="text-xs text-muted-foreground">Enter break time in minutes (0-120)</p>
           </div>
 
           {/* Admin Notes */}
           <div className="space-y-2">
             <Label htmlFor="adminNotes" className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-gray-600" />
+              <FileText className="h-4 w-4 text-muted-foreground" />
               Admin Notes (Optional)
             </Label>
             <Textarea
@@ -291,33 +278,33 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
 
           {/* Hours Calculation */}
           {actualHours > 0 && (
-            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+            <div className="rounded-2xl border border-border bg-surface p-4">
               <div className="flex items-center gap-2 mb-3">
-                <Calculator className="h-4 w-4 text-blue-600" />
-                <span className="font-medium text-blue-800">Hours Calculation</span>
+                <Calculator className="h-4 w-4 text-brand" />
+                <span className="font-medium text-foreground">Hours Calculation</span>
               </div>
               
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <span className="text-gray-600">Total Hours:</span>
-                  <span className="ml-2 font-semibold text-blue-800">{actualHours} hours</span>
+                  <span className="text-muted-foreground">Total Hours:</span>
+                  <span className="ml-2 font-semibold text-foreground">{actualHours} hours</span>
                 </div>
                 <div>
-                  <span className="text-gray-600">Standard Hours:</span>
+                  <span className="text-muted-foreground">Standard Hours:</span>
                   <span className="ml-2 font-semibold">{Math.min(actualHours, 7)} hours</span>
                 </div>
                 {actualHours > 7 && (
                   <div className="col-span-2">
-                    <span className="text-gray-600">Overtime Hours:</span>
-                    <Badge variant="outline" className="ml-2 text-orange-600 bg-orange-50">
+                    <span className="text-muted-foreground">Overtime Hours:</span>
+                    <Badge variant="outline" className="ml-2 bg-amber-500/10 text-amber-700 dark:text-amber-300">
                       +{(actualHours - 7).toFixed(1)} hours
                     </Badge>
                   </div>
                 )}
                 {breakTime > 0 && (
                   <div className="col-span-2">
-                    <span className="text-gray-600">Break Time:</span>
-                    <span className="ml-2 text-gray-700">{breakTime} minutes</span>
+                    <span className="text-muted-foreground">Break Time:</span>
+                    <span className="ml-2 text-foreground">{breakTime} minutes</span>
                   </div>
                 )}
               </div>
@@ -326,41 +313,41 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
           
           {/* Wage Breakdown */}
           {wageBreakdown && (
-            <div className="p-4 bg-green-50 rounded-lg border border-green-200">
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
               <div className="flex items-center gap-2 mb-3">
-                <DollarSign className="h-4 w-4 text-green-600" />
-                <span className="font-medium text-green-800">Wage Calculation</span>
+                <DollarSign className="h-4 w-4 text-emerald-600" />
+                <span className="font-medium text-emerald-800 dark:text-emerald-300">Wage Calculation</span>
               </div>
               
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <span className="text-gray-600">Base Pay (7h):</span>
+                  <span className="text-muted-foreground">Base Pay (7h):</span>
                   <span className="ml-2 font-semibold">₹{wageBreakdown.basePay}</span>
                 </div>
                 {wageBreakdown.overtimePay > 0 && (
                   <div>
-                    <span className="text-gray-600">Overtime Pay:</span>
-                    <span className="ml-2 font-semibold text-orange-600">₹{wageBreakdown.overtimePay}</span>
+                    <span className="text-muted-foreground">Overtime Pay:</span>
+                    <span className="ml-2 font-semibold text-amber-600 dark:text-amber-300">₹{wageBreakdown.overtimePay}</span>
                   </div>
                 )}
                 <div className="flex items-center gap-2">
-                  <Users className="h-3 w-3 text-gray-400" />
-                  <span className="text-gray-600">TL Commission:</span>
-                  <span className="ml-2 font-semibold text-blue-600">₹{wageBreakdown.tlCommission}</span>
+                  <Users className="h-3 w-3 text-muted-foreground" />
+                  <span className="text-muted-foreground">TL Commission:</span>
+                  <span className="ml-2 font-semibold text-brand">₹{wageBreakdown.tlCommission}</span>
                 </div>
-                <div className="text-xs text-gray-500">
+                <div className="text-xs text-muted-foreground">
                   (₹25 × {assignment?.staffAssigned || assignment?.staffCount || 0} staff)
                 </div>
-                <div className="col-span-2 pt-2 border-t border-green-200">
-                  <span className="text-gray-600">Total Wage:</span>
-                  <span className="ml-2 font-bold text-lg text-green-800">₹{wageBreakdown.totalWage}</span>
+                <div className="col-span-2 pt-2 border-t border-emerald-500/30">
+                  <span className="text-muted-foreground">Total Wage:</span>
+                  <span className="ml-2 font-bold text-lg text-emerald-800 dark:text-emerald-300">₹{wageBreakdown.totalWage}</span>
                 </div>
               </div>
             </div>
           )}
           
           {/* Action Buttons */}
-          <div className="flex gap-3 justify-end">
+          <div className="flex flex-wrap justify-end gap-3">
             <Button
               type="button"
               variant="outline"
@@ -396,14 +383,11 @@ export function TimeTrackingForm({ assignment, onTimeUpdate, onClose }) {
             <Button
               type="submit"
               disabled={loading || actualHours <= 0}
-              className="bg-blue-600 hover:bg-blue-700"
             >
               {loading ? 'Updating...' : 'Update Time Tracking'}
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
 
     {/* Live Wage Calculation Preview */}
     {actualHours > 0 && (

@@ -15,7 +15,6 @@ import {
   LogOut, 
   User, 
   Settings, 
-  Bell,
   Search,
   Menu,
   Zap,
@@ -23,8 +22,9 @@ import {
   Crown
 } from 'lucide-react'
 import { useState, useEffect } from 'react'
+import { ThemeToggle } from './theme-toggle'
 
-export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 0 }) {
+export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 0, title, subtitle, showBrand = false, primaryAction, onSearch, searchValue = '', menuBadge = 0, business }) {
   const [currentTime, setCurrentTime] = useState(new Date())
   const adminAvatarUrl = '/avatar/Admin.png'
   const tlAvatarUrl = '/avatar/person.png'
@@ -48,8 +48,8 @@ export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 
 
   const getRoleBadgeColor = (role) => {
     switch(role) {
-      case 'admin': return 'bg-gradient-to-r from-purple-500 to-purple-600'
-      case 'team_leader': return 'bg-gradient-to-r from-blue-500 to-blue-600'
+      case 'admin': return 'bg-forest text-blue-200'
+      case 'team_leader': return 'bg-forest text-blue-200'
       default: return 'bg-gradient-to-r from-gray-500 to-gray-600'
     }
   }
@@ -71,108 +71,85 @@ export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 
   }
 
   return (
-    <header className="bg-gradient-to-r from-white via-gray-50 to-white border-b border-gray-200/60 backdrop-blur-sm">
-      <div className="px-6 py-4">
-        <div className="flex items-center justify-between">
-          {/* Left Section - Logo & Title */}
-          <div className="flex items-center space-x-4">
-            {onMenuToggle && (
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={onMenuToggle}
-                className="lg:hidden hover:bg-gray-100"
-              >
-                <Menu className="h-5 w-5" />
-              </Button>
-            )}
-            
-            <div className="flex items-center space-x-3">
-              <img src="/logo/logo.png" alt="Financify Logo" className="w-20 h-20 object-contain" />
-              <div>
-                <h1 className="text-xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent">
-                  Financify
-                </h1>
-                <div className="flex items-center space-x-2">
-                  <Badge 
-                    variant="secondary" 
-                    className={`${getRoleBadgeColor(user?.role)} text-white text-xs px-2 py-0.5 flex items-center space-x-1`}
-                  >
-                    {getRoleIcon(user?.role)}
-                    <span className="capitalize">
-                      {user?.role === 'admin' ? 'Administrator' : 'Team Leader'} 
-                    </span>
-                  </Badge>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Center Section - Time & Date (Hidden on mobile) */}
-          <div className="hidden md:flex flex-col items-center text-center">
-            <div className="text-lg font-semibold text-gray-900">
-              {formatTime(currentTime)}
-            </div>
-            <div className="text-xs text-gray-500">
-              {formatDate(currentTime)}
-            </div>
-          </div>
-          
-          {/* Right Section - Actions & Profile */}
-          <div className="flex items-center space-x-3">
-            {/* Search Button */}
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              className="hidden sm:flex hover:bg-gray-100 text-gray-600"
-            >
-              <Search className="h-4 w-4" />
+    <header className="sticky top-0 z-30 border-b border-border bg-white/80 backdrop-blur-lg dark:bg-background/80">
+      <div className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4 lg:px-6">
+        {/* Left: menu toggle + brand or page title */}
+        <div className="flex min-w-0 items-center gap-3">
+          {onMenuToggle && (
+            <Button variant="outline" size="icon" onClick={onMenuToggle} className="relative h-10 w-10 shrink-0 lg:hidden">
+              <Menu className="h-5 w-5" />
+              <span className="sr-only">Open menu{menuBadge ? ` (${menuBadge} unread messages)` : ''}</span>
+              {menuBadge > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white ring-2 ring-background" aria-hidden="true">
+                  {menuBadge > 99 ? '99+' : menuBadge}
+                </span>
+              )}
             </Button>
+          )}
 
-            {/* Notifications */}
-            <div className="relative">
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="hover:bg-gray-100 text-gray-600"
-              >
-                <Bell className="h-4 w-4" />
-                {notifications > 0 && (
-                  <span className="absolute -top-1 -right-1 h-4 w-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center animate-pulse">
-                    {notifications > 9 ? '9+' : notifications}
+          {showBrand && (
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-forest">
+                <img src="/logo/logo.png" alt="Financify" className="h-7 w-7 object-contain" />
+              </div>
+              <span className="hidden text-lg font-bold tracking-tight sm:inline">Financify</span>
+            </div>
+          )}
+
+          {title && (
+            <div className={`min-w-0 ${showBrand ? 'hidden md:block border-l border-border pl-3' : ''}`}>
+              <div className="flex min-w-0 items-center gap-2">
+                <h1 className="truncate text-lg font-semibold tracking-tight sm:text-xl">{title}</h1>
+                {business && (
+                  <span title={`You are working in ${business}`} className="hidden max-w-[12rem] shrink-0 items-center gap-1.5 truncate rounded-full border border-brand/25 bg-brand/10 px-2.5 py-0.5 text-[11px] font-semibold text-brand sm:inline-flex">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                    <span className="truncate">{business}</span>
                   </span>
                 )}
-              </Button>
-            </div>
-
-            {/* User Info & Avatar */}
-            <div className="flex items-center space-x-3">
-              <div className="hidden sm:block text-right">
-                <p className="text-sm font-semibold text-gray-900">{user?.name}</p>
-                <div className="flex items-center justify-end space-x-1">
-                  {getRoleIcon(user?.role)}
-                  <p className="text-xs text-gray-500 capitalize">{user?.role?.replace('_', ' ')}</p>
-                </div>
               </div>
-              
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="relative h-11 w-11 rounded-full hover:ring-2 hover:ring-blue-200 transition-all duration-200">
-                    <Avatar className="h-11 w-11 ring-2 ring-white shadow-md">
-                      {user?.role === 'admin' ? (
-                        <AvatarImage src={adminAvatarUrl} alt="Admin Avatar" />
-                      ) : (
-                        <AvatarImage src={tlAvatarUrl} alt="Team Leader Avatar" />
-                      )}
-                      <AvatarFallback className={`${getRoleBadgeColor(user?.role)} text-white font-semibold text-sm`}>
-                        {getInitials(user?.name)}
-                      </AvatarFallback>
-                    </Avatar>
-                    {/* Online status indicator */}
-                    <div className="absolute bottom-0 right-0 h-3 w-3 bg-green-500 border-2 border-white rounded-full"></div>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-64 p-2" align="end">
+              <p className="hidden truncate text-xs text-muted-foreground sm:block">{subtitle || formatDate(currentTime)}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Right: search, theme, notifications, primary action, profile */}
+        <div className="flex shrink-0 items-center gap-2">
+          {onSearch !== undefined && (
+            <div className="relative hidden xl:block">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={searchValue}
+                onChange={(e) => onSearch(e.target.value)}
+                placeholder="Search events…"
+                className="h-10 w-64 rounded-full border border-input bg-card pl-9 pr-4 text-sm shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/30"
+              />
+            </div>
+          )}
+
+          <div className="hidden items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm 2xl:flex">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-brand" />
+            <span className="font-semibold tabular-nums">{formatTime(currentTime)}</span>
+          </div>
+
+
+          <ThemeToggle variant="landing" />
+
+          {primaryAction}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="relative rounded-full transition hover:ring-2 hover:ring-brand/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" title={user?.name}>
+                <Avatar className="h-10 w-10 border border-border">
+                  <AvatarImage src={user?.role === 'admin' ? adminAvatarUrl : tlAvatarUrl} alt={user?.name || 'Profile'} />
+                  <AvatarFallback className="bg-forest text-sm font-semibold text-blue-200">
+                    {getInitials(user?.name)}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-background bg-emerald-500" />
+                <span className="sr-only">Open profile menu</span>
+              </button>
+            </DropdownMenuTrigger>
+                <DropdownMenuContent className="w-64" align="end" sideOffset={10}>
                   <DropdownMenuLabel className="p-3">
                     <div className="flex items-center space-x-3">
                       <Avatar className="h-10 w-10">
@@ -181,15 +158,15 @@ export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 
                         </AvatarFallback>
                       </Avatar>
                       <div>
-                        <p className="font-semibold text-gray-900">{user?.name}</p>
-                        <p className="text-xs text-gray-500 capitalize">{user?.role?.replace('_', ' ')}</p>
+                        <p className="font-semibold">{user?.name}</p>
+                        <p className="text-xs text-muted-foreground capitalize">{user?.role?.replace('_', ' ')}</p>
                       </div>
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   
                   <DropdownMenuItem 
-                    className="cursor-pointer hover:bg-gray-50 p-3"
+                    className="cursor-pointer p-3"
                     onClick={() => {
                       // Dispatch custom event to navigate to settings tab
                       if (typeof window !== 'undefined') {
@@ -197,15 +174,15 @@ export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 
                       }
                     }}
                   >
-                    <User className="mr-3 h-4 w-4 text-gray-600" />
+                    <User className="mr-3 h-4 w-4 text-muted-foreground" />
                     <div>
                       <p className="font-medium">Profile Settings</p>
-                      <p className="text-xs text-gray-500">Manage your account</p>
+                      <p className="text-xs text-muted-foreground">Manage your account</p>
                     </div>
                   </DropdownMenuItem>
                   
                   <DropdownMenuItem 
-                    className="cursor-pointer hover:bg-gray-50 p-3"
+                    className="cursor-pointer p-3"
                     onClick={() => {
                       // Dispatch custom event to navigate to settings tab
                       if (typeof window !== 'undefined') {
@@ -213,17 +190,17 @@ export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 
                       }
                     }}
                   >
-                    <Settings className="mr-3 h-4 w-4 text-gray-600" />
+                    <Settings className="mr-3 h-4 w-4 text-muted-foreground" />
                     <div>
                       <p className="font-medium">Preferences</p>
-                      <p className="text-xs text-gray-500">App settings & themes</p>
+                      <p className="text-xs text-muted-foreground">App settings & themes</p>
                     </div>
                   </DropdownMenuItem>
                   
                   <DropdownMenuSeparator />
                   
                   <DropdownMenuItem 
-                    className="cursor-pointer text-red-600 hover:bg-red-50 p-3 focus:bg-red-50 focus:text-red-600"
+                    className="cursor-pointer text-red-600 p-3 focus:bg-red-500/10 focus:text-red-600"
                     onClick={onLogout}
                   >
                     <LogOut className="mr-3 h-4 w-4" />
@@ -233,17 +210,7 @@ export function DashboardHeader({ user, onLogout, onMenuToggle, notifications = 
                     </div>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile Time Display */}
-      <div className="md:hidden px-6 pb-2">
-        <div className="flex items-center justify-between text-sm text-gray-600">
-          <span>{formatDate(currentTime)}</span>
-          <span className="font-medium">{formatTime(currentTime)}</span>
+          </DropdownMenu>
         </div>
       </div>
     </header>

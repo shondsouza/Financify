@@ -1,42 +1,34 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Badge } from '@/components/ui/badge'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Clock, Users, DollarSign, FileText, AlertTriangle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, CheckCircle, Clock, IndianRupee, ListChecks, RefreshCw, Timer } from 'lucide-react'
 import AssignmentTimeCard from './assignment-time-card'
+import { EmptyState, Segmented, StatTile } from './tl-kit'
 
+const FILTERS = {
+  pending: { label: 'To log', match: (a) => a.status === 'assigned' || a.status === 'in_progress', empty: ['Nothing to log', 'Every assigned shift has its hours recorded.'], icon: Clock },
+  completed: { label: 'Logged', match: (a) => a.status === 'completed', empty: ['No logged shifts', 'Shifts with recorded hours wait here until they are paid.'], icon: CheckCircle },
+  paid: { label: 'Paid', match: (a) => a.status === 'paid', empty: ['Nothing paid yet', 'Paid shifts appear here.'], icon: IndianRupee },
+  all: { label: 'All', match: () => true, empty: ['No assignments yet', 'Assign a team leader to an event to start tracking time.'], icon: ListChecks },
+}
+
+// Shift hours for every assignment: log entry/exit, then mark paid.
 export default function TimeManagementDashboard() {
   const [assignments, setAssignments] = useState([])
   const [filter, setFilter] = useState('pending')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Fetch assignments based on filter
+  // one request; the tabs filter locally so every count is right
   const fetchAssignments = async () => {
     setLoading(true)
     setError('')
-    
     try {
-      let endpoint = '/api/assignments'
-      if (filter === 'pending') {
-        endpoint = '/api/assignments/pending'
-      } else if (filter === 'completed') {
-        endpoint = '/api/assignments/completed'
-      } else if (filter === 'paid') {
-        endpoint = '/api/assignments/paid'
-      }
-
-      const response = await fetch(endpoint)
-      if (!response.ok) {
-        throw new Error('Failed to fetch assignments')
-      }
-      
-      const data = await response.json()
-      setAssignments(data || [])
+      const response = await fetch('/api/assignments')
+      if (!response.ok) throw new Error('Failed to fetch assignments')
+      setAssignments((await response.json()) || [])
     } catch (err) {
       console.error('Error fetching assignments:', err)
       setError('Failed to load assignments. Please try again.')
@@ -45,207 +37,60 @@ export default function TimeManagementDashboard() {
     }
   }
 
-  useEffect(() => {
-    fetchAssignments()
-  }, [filter])
+  useEffect(() => { fetchAssignments() }, [])
 
-  const handleTimeUpdate = (updatedAssignment) => {
-    setAssignments(prev => 
-      prev.map(assignment => 
-        assignment.id === updatedAssignment.id ? updatedAssignment : assignment
-      )
-    )
-  }
+  const handleTimeUpdate = (updated) =>
+    setAssignments((prev) => prev.map((a) => (a.id === updated.id ? { ...a, ...updated } : a)))
+  const handleStatusUpdate = (id, status) =>
+    setAssignments((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)))
 
-  const handleStatusUpdate = (assignmentId, newStatus) => {
-    setAssignments(prev => 
-      prev.map(assignment => 
-        assignment.id === assignmentId 
-          ? { ...assignment, status: newStatus }
-          : assignment
-      )
-    )
-  }
-
-  const getFilterStats = () => {
-    const total = assignments.length
-    const pending = assignments.filter(a => a.status === 'assigned').length
-    const completed = assignments.filter(a => a.status === 'completed').length
-    const paid = assignments.filter(a => a.status === 'paid').length
-    
-    return { total, pending, completed, paid }
-  }
-
-  const stats = getFilterStats()
+  const count = (k) => assignments.filter(FILTERS[k].match).length
+  const list = assignments
+    .filter(FILTERS[filter].match)
+    .sort((a, b) => new Date(b.events?.eventDate || b.assignedAt) - new Date(a.events?.eventDate || a.assignedAt))
+  const loggedHours = assignments.reduce((s, a) => s + (Number(a.actualHours) || 0), 0)
+  const unpaid = assignments.filter((a) => a.status === 'completed').reduce((s, a) => s + (Number(a.totalWage) || 0), 0)
+  const f = FILTERS[filter]
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Time Management</h2>
-          <p className="text-gray-600">Track work hours and manage wage calculations</p>
-        </div>
-        <Button 
-          onClick={fetchAssignments}
-          disabled={loading}
-          variant="outline"
-          className="flex items-center gap-2"
-        >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatTile icon={Clock} label="To log" value={count('pending')} hint="Shifts without hours" onClick={() => setFilter('pending')} active={filter === 'pending'} />
+        <StatTile icon={CheckCircle} label="Logged, unpaid" value={count('completed')} hint={`₹${Math.round(unpaid).toLocaleString('en-IN')} due`} onClick={() => setFilter('completed')} active={filter === 'completed'} />
+        <StatTile icon={IndianRupee} label="Paid" value={count('paid')} onClick={() => setFilter('paid')} active={filter === 'paid'} />
+        <StatTile icon={Timer} label="Hours logged" value={`${loggedHours.toFixed(1)}h`} />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          className="lg-card"
+          value={filter}
+          onChange={setFilter}
+          options={Object.entries(FILTERS).map(([id, v]) => ({ id, label: v.label, count: count(id) }))}
+        />
+        <Button variant="outline" onClick={fetchAssignments} disabled={loading}>
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </Button>
       </div>
 
-      {/* Filter Tabs */}
-      <Tabs value={filter} onValueChange={setFilter}>
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="pending" className="flex items-center gap-2">
-            <Clock className="h-4 w-4" />
-            Pending ({stats.pending})
-          </TabsTrigger>
-          <TabsTrigger value="completed" className="flex items-center gap-2">
-            <Users className="h-4 w-4" />
-            Completed ({stats.completed})
-          </TabsTrigger>
-          <TabsTrigger value="paid" className="flex items-center gap-2">
-            <DollarSign className="h-4 w-4" />
-            Paid ({stats.paid})
-          </TabsTrigger>
-          <TabsTrigger value="all" className="flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            All ({stats.total})
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="pending" className="space-y-4">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <RefreshCw className="h-8 w-8 animate-spin text-blue-600" />
-            </div>
-          ) : error ? (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : assignments.length === 0 ? (
-            <Card>
-              <CardContent className="pt-12 pb-12 text-center">
-                <Clock className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-600 text-lg">No pending assignments</p>
-                <p className="text-gray-500">All assignments have been completed or are in progress</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-4">
-              {assignments.map(assignment => (
-                <AssignmentTimeCard
-                  key={assignment.id}
-                  assignment={assignment}
-                  onTimeUpdate={handleTimeUpdate}
-                  onStatusUpdate={handleStatusUpdate}
-                />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="completed" className="space-y-4">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <RefreshCw className="h-8 w-8 animate-spin text-blue-600" />
-            </div>
-          ) : error ? (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : assignments.length === 0 ? (
-            <Card>
-              <CardContent className="pt-12 pb-12 text-center">
-                <Users className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-600 text-lg">No completed assignments</p>
-                <p className="text-gray-500">Completed assignments will appear here</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-4">
-              {assignments.map(assignment => (
-                <AssignmentTimeCard
-                  key={assignment.id}
-                  assignment={assignment}
-                  onTimeUpdate={handleTimeUpdate}
-                  onStatusUpdate={handleStatusUpdate}
-                />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="paid" className="space-y-4">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <RefreshCw className="h-8 w-8 animate-spin text-blue-600" />
-            </div>
-          ) : error ? (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : assignments.length === 0 ? (
-            <Card>
-              <CardContent className="pt-12 pb-12 text-center">
-                <DollarSign className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-600 text-lg">No paid assignments</p>
-                <p className="text-gray-500">Paid assignments will appear here</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-4">
-              {assignments.map(assignment => (
-                <AssignmentTimeCard
-                  key={assignment.id}
-                  assignment={assignment}
-                  onTimeUpdate={handleTimeUpdate}
-                  onStatusUpdate={handleStatusUpdate}
-                />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="all" className="space-y-4">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <RefreshCw className="h-8 w-8 animate-spin text-blue-600" />
-            </div>
-          ) : error ? (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : assignments.length === 0 ? (
-            <Card>
-              <CardContent className="pt-12 pb-12 text-center">
-                <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-600 text-lg">No assignments found</p>
-                <p className="text-gray-500">Assignments will appear here once created</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-4">
-              {assignments.map(assignment => (
-                <AssignmentTimeCard
-                  key={assignment.id}
-                  assignment={assignment}
-                  onTimeUpdate={handleTimeUpdate}
-                  onStatusUpdate={handleStatusUpdate}
-                />
-              ))}
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
+      {loading && assignments.length === 0 ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => <div key={i} className="lg-card h-36 animate-pulse rounded-3xl" />)}
+        </div>
+      ) : error ? (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : list.length === 0 ? (
+        <EmptyState className="lg-card" icon={f.icon} title={f.empty[0]} text={f.empty[1]} />
+      ) : (
+        <div className="space-y-3">
+          {list.map((a) => (
+            <AssignmentTimeCard key={a.id} assignment={a} onTimeUpdate={handleTimeUpdate} onStatusUpdate={handleStatusUpdate} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

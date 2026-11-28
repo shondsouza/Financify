@@ -56,7 +56,7 @@ simple_chat_messages      | BASE TABLE
 
 #### Test Case 1: Admin ↔ John Conversation
 
-1. **Login as Admin** (`admin@company.com`)
+1. **Login as Admin** (`admin@financify.com`)
 2. Go to **Chat** tab
 3. Click on **"John Smith"** in the sidebar
 4. Send a message: "Hello John, test message 1"

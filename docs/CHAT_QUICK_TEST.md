@@ -18,8 +18,8 @@ Verify that John's messages to Admin DON'T show up in other users' chats
 
 #### Login as Admin:
 ```
-Email: admin@company.com
-Password: demo123 (or any password)
+Email: admin@financify.com
+Password: demo123
 ```
 
 #### Actions:
@@ -72,7 +72,7 @@ Password: demo123
 
 #### Login as Admin:
 ```
-Email: admin@company.com
+Email: admin@financify.com
 Password: demo123
 ```
 

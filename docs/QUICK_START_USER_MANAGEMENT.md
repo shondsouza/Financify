@@ -29,7 +29,7 @@ WHERE password IS NULL;
 ### Step 1: Login as Admin (10 seconds)
 ```
 URL: http://localhost:3000
-Email: admin@company.com
+Email: admin@financify.com
 Password: (any text)
 ```
 

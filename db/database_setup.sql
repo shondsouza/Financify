@@ -115,7 +115,7 @@ CREATE TRIGGER update_events_timestamp
 
 -- Insert sample data
 INSERT INTO users (id, email, name, role, phone, password) VALUES 
-  ('admin-1', 'admin@company.com', 'System Admin', 'admin', '+91-9876543210', 'demo123'),
+  ('admin-1', 'admin@financify.com', 'System Admin', 'admin', '+91-9876543210', 'demo123'),
   ('tl-1', 'john@company.com', 'john Smith', 'team_leader', '+91-9876543211', 'demo123'),
   ('tl-2', 'sarah@company.com', 'Sarah johnson', 'team_leader', '+91-9876543212', 'demo123'),
   ('tl-3', 'mike@company.com', 'Mike Wilson', 'team_leader', '+91-9876543213', 'demo123');
