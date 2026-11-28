@@ -273,10 +273,10 @@ export default function AssignmentTimeCard({
                 </div>
               ))}
             </div>
-            {assignment.adminNotes && (
+            {assignment.notes && (
               <div className="rounded-2xl border border-border px-3.5 py-2.5">
                 <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Notes</p>
-                <p className="mt-1 text-sm">{assignment.adminNotes}</p>
+                <p className="mt-1 text-sm">{assignment.notes}</p>
               </div>
             )}
           </div>
