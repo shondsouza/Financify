@@ -6,6 +6,7 @@ module.exports = {
       './components/**/*.{js,jsx}',
       './app/**/*.{js,jsx}',
       './src/**/*.{js,jsx}',
+      './features/**/*.{js,jsx}',
     ],
     prefix: "",
     theme: {
@@ -47,6 +48,15 @@ module.exports = {
     				DEFAULT: 'hsl(var(--popover))',
     				foreground: 'hsl(var(--popover-foreground))'
     			},
+    			surface: 'hsl(var(--surface-2))',
+    			brand: {
+    				DEFAULT: 'hsl(var(--brand))',
+    				foreground: 'hsl(var(--brand-foreground))'
+    			},
+    			forest: {
+    				DEFAULT: 'hsl(var(--forest))',
+    				foreground: 'hsl(var(--forest-foreground))'
+    			},
     			card: {
     				DEFAULT: 'hsl(var(--card))',
     				foreground: 'hsl(var(--card-foreground))'
@@ -75,6 +85,10 @@ module.exports = {
     			sm: 'calc(var(--radius) - 4px)'
     		},
     		keyframes: {
+    			'caret-blink': {
+    				'0%,70%,100%': { opacity: '1' },
+    				'20%,50%': { opacity: '0' }
+    			},
     			'accordion-down': {
     				from: {
     					height: '0'
@@ -94,7 +108,8 @@ module.exports = {
     		},
     		animation: {
     			'accordion-down': 'accordion-down 0.2s ease-out',
-    			'accordion-up': 'accordion-up 0.2s ease-out'
+    			'accordion-up': 'accordion-up 0.2s ease-out',
+    			'caret-blink': 'caret-blink 1.25s ease-out infinite'
     		}
     	}
     },

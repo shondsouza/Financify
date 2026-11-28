@@ -5,7 +5,7 @@
 ### Prerequisites
 ✅ Financify platform is running on http://localhost:3000  
 ✅ Database migration `database_user_password_migration.sql` has been executed in Supabase  
-✅ Admin account exists (admin@company.com)
+✅ Admin account exists (admin@financify.com)
 
 ---
 
@@ -14,7 +14,7 @@
 ### Steps:
 1. **Login as Admin**
    - Navigate to http://localhost:3000
-   - Login with: `admin@company.com` / any password
+   - Login with: `admin@financify.com` and its password
    - Verify you're redirected to Admin Dashboard
 
 2. **Navigate to User Management**
@@ -80,7 +80,7 @@
 
 ### Steps (as Admin):
 1. **Login as Admin**
-   - Login with admin@company.com
+   - Login with admin@financify.com
 
 2. **Search Functionality**
    - Go to User Management tab
@@ -122,7 +122,7 @@
 
 ### Steps (as Admin):
 1. **Login as Admin**
-   - Login with admin@company.com
+   - Login with admin@financify.com
 
 2. **Filter Inactive Users**
    - Click "Inactive" filter
@@ -193,7 +193,7 @@
 - Passwords stored in plain text (not hashed)
 - No password reset functionality
 - No email notifications
-- Demo accounts accept any password
+- Demo accounts require their real password
 
 ---
 

@@ -143,7 +143,7 @@ Get all users (filtered by role in frontend)
 2. System queries database by email
 3. Checks if user exists and is active
 4. Validates password:
-   - Demo accounts (admin@company.com, john@company.com, etc.) accept any password
+   - Every account, demo ones included, must use its real password (checked in the database)
    - New team leaders require correct password match
 5. On success, stores user in localStorage
 6. Redirects to appropriate dashboard
@@ -257,12 +257,12 @@ WHERE password IS NULL;
 ```
 
 ### 2. Update Existing Users
-For demo accounts, you can keep the "any password" behavior, or set specific passwords:
+Demo accounts need a real password. Set one like this (it is hashed automatically on save):
 
 ```sql
 UPDATE users 
 SET password = 'admin123' 
-WHERE email = 'admin@company.com';
+WHERE email = 'admin@financify.com';
 
 UPDATE users 
 SET password = 'john123' 

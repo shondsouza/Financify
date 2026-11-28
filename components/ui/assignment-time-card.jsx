@@ -28,6 +28,8 @@ import {
   Eye,
 } from "lucide-react";
 import { TimeTrackingForm } from "./time-tracking-form";
+import { DateChip, InfoChip, StatusPill } from "./tl-kit";
+import { ProBadge, usePlan } from "./billing";
 import { generateProfessionalWageSlip } from "@/utils/pdfWageSlipGenerator";
 import { generateSimpleWageSlip } from "@/utils/simplePdfGenerator";
 
@@ -135,223 +137,91 @@ export default function AssignmentTimeCard({
     }
   };
 
+  const { isPro, requirePro } = usePlan();
+  const ev = assignment.events || assignment.event || {};
+  const title = ev.title || assignment.eventTitle || "Event";
+  const eventDate = ev.eventDate || assignment.eventDate;
+  const hours = Number(assignment.actualHours || assignment.assignedHours) || 0;
+  const ot = hours > 7 ? hours - 7 : 0;
+  const hhmm = (t) => new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  const logged = assignment.entryTime && assignment.exitTime;
+  const wage = Number(assignment.totalWage) || 0;
+
   return (
     <>
-      <Card className="hover:shadow-lg transition-shadow">
-        <CardHeader className="pb-4">
-          <div className="flex justify-between items-start">
-            <div className="flex-1">
-              <CardTitle className="text-lg font-bold text-gray-900 mb-2">
-                {assignment.event?.title || assignment.eventTitle}
-              </CardTitle>
-              <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
-                <div className="flex items-center gap-1">
-                  <Users className="h-4 w-4" />
-                  <span>{assignment.event?.client || assignment.client}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Calendar className="h-4 w-4" />
-                  <span>
-                    {formatDate(
-                      assignment.event?.eventDate || assignment.eventDate
-                    )}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <MapPin className="h-4 w-4" />
-                  <span>
-                    {assignment.event?.location || assignment.location}
-                  </span>
-                </div>
+      <article className="lg-card lg-rise rounded-3xl p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 flex-1 items-start gap-4">
+            <DateChip date={eventDate} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate font-semibold">{title}</p>
+                <StatusPill status={assignment.status} />
               </div>
-            </div>
-            <Badge
-              variant={getStatusVariant(assignment.status)}
-              className={`${getStatusColor(
-                assignment.status
-              )} font-medium px-3 py-1`}
-            >
-              {assignment.status}
-            </Badge>
-          </div>
-        </CardHeader>
-
-        <CardContent className="pt-0">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Users className="h-4 w-4" />
-                <span>Team Leader</span>
-              </div>
-              <p className="font-semibold text-gray-900">
-                {assignment.teamLeader?.name || "Unknown"}
+              <p className="truncate text-sm text-muted-foreground">
+                {assignment.teamLeader?.name || "Team leader"}
+                {ev.client || assignment.client ? ` · ${ev.client || assignment.client}` : ""}
               </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Users className="h-4 w-4" />
-                <span>Staff Count</span>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <InfoChip icon={Users}>{assignment.staffAssigned || assignment.staffCount || 0} staff</InfoChip>
+                <InfoChip icon={Clock}>{hours}h{ot > 0 ? ` · +${ot.toFixed(1)} OT` : ""}</InfoChip>
+                <InfoChip icon={logged ? Play : Calendar}>
+                  {logged ? `${hhmm(assignment.entryTime)} – ${hhmm(assignment.exitTime)}` : "Time not logged"}
+                </InfoChip>
+                {(ev.location || assignment.location) && <InfoChip icon={MapPin}>{ev.location || assignment.location}</InfoChip>}
               </div>
-              <p className="font-semibold text-gray-900">
-                {assignment.staffAssigned || assignment.staffCount || 0} people
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <Clock className="h-4 w-4" />
-                <span>Hours</span>
-              </div>
-              <p className="font-semibold text-gray-900">
-                {assignment.actualHours || assignment.assignedHours || 0}h
-                {assignment.actualHours > 7 && (
-                  <span className="text-orange-600 ml-1">
-                    (+{(assignment.actualHours - 7).toFixed(1)}h OT)
-                  </span>
-                )}
-              </p>
             </div>
           </div>
-
-          {assignment.totalWage && (
-            <div className="mb-4 p-3 bg-green-50 rounded-lg border border-green-200">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <DollarSign className="h-4 w-4 text-green-600" />
-                  <span className="text-sm text-gray-600">Total Wage</span>
-                </div>
-                <span className="font-bold text-lg text-green-800">
-                  ₹{assignment.totalWage.toLocaleString("en-IN")}
-                </span>
-              </div>
-              <div className="mt-2 text-xs text-gray-600 space-y-1">
-                <div>
-                  Base: ₹{assignment.basePay?.toLocaleString("en-IN") || "0"}
-                </div>
-                {assignment.overtimePay > 0 && (
-                  <div>
-                    Overtime: ₹{assignment.overtimePay.toLocaleString("en-IN")}
-                  </div>
-                )}
-                {assignment.tlCommission > 0 && (
-                  <div>
-                    TL Commission: ₹
-                    {assignment.tlCommission.toLocaleString("en-IN")}
-                  </div>
-                )}
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 lg:justify-end">
+            <div className="lg:text-right">
+              <p className="text-lg font-bold tabular-nums">{wage ? `₹${wage.toLocaleString("en-IN")}` : "—"}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {wage ? [
+                  `Base ₹${Number(assignment.basePay || 0).toLocaleString("en-IN")}`,
+                  Number(assignment.overtimePay) > 0 && `OT ₹${Number(assignment.overtimePay).toLocaleString("en-IN")}`,
+                  Number(assignment.commission) > 0 && `Commission ₹${Number(assignment.commission).toLocaleString("en-IN")}`,
+                ].filter(Boolean).join(" · ") : "Wage after hours are logged"}
+              </p>
             </div>
-          )}
-
-          {assignment.entryTime && assignment.exitTime && (
-            <div className="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
-              <div className="flex items-center gap-2 mb-2">
-                <Clock className="h-4 w-4 text-blue-600" />
-                <span className="text-sm font-medium text-blue-800">
-                  Time Tracking
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div className="flex items-center gap-1">
-                  <Play className="h-3 w-3 text-green-600" />
-                  <span>
-                    Entry:{" "}
-                    {new Date(assignment.entryTime).toLocaleTimeString(
-                      "en-IN",
-                      {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        hour12: false,
-                      }
-                    )}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Square className="h-3 w-3 text-red-600" />
-                  <span>
-                    Exit:{" "}
-                    {new Date(assignment.exitTime).toLocaleTimeString("en-IN", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hour12: false,
-                    })}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={() => setShowTimeModal(true)}
-              variant="outline"
-              size="sm"
-              className="flex items-center gap-2"
-            >
-              {assignment.actualHours ? (
-                <Edit className="h-4 w-4" />
-              ) : (
-                <Clock className="h-4 w-4" />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {assignment.status !== "paid" && (
+                <Button size="sm" variant={logged ? "outline" : "default"} onClick={() => setShowTimeModal(true)}>
+                  {logged ? <Edit className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+                  {logged ? "Edit time" : "Log time"}
+                </Button>
               )}
-              {assignment.actualHours ? "Edit Time" : "Log Time"}
-            </Button>
-
-            {assignment.actualHours && (
-              <Button
-                onClick={handleGeneratePDF}
-                disabled={loading}
-                variant="outline"
-                size="sm"
-                className="flex items-center gap-2"
-              >
-                <Download className="h-4 w-4" />
-                Generate PDF
+              {logged && (
+                <Button size="sm" variant="outline" onClick={() => requirePro(handleGeneratePDF, "PDF wage slips")} disabled={loading}>
+                  <Download className="h-3.5 w-3.5" /> Wage slip{!isPro && <ProBadge />}
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => setShowDetailsModal(true)} aria-label="View details">
+                <Eye className="h-3.5 w-3.5" />
               </Button>
-            )}
-
-            <Button
-              onClick={() => setShowDetailsModal(true)}
-              variant="outline"
-              size="sm"
-              className="flex items-center gap-2"
-            >
-              <Eye className="h-4 w-4" />
-              View Details
-            </Button>
-
-            {assignment.status === "completed" && (
-              <Button
-                onClick={handleMarkAsPaid}
-                disabled={loading}
-                size="sm"
-                className="flex items-center gap-2 bg-green-600 hover:bg-green-700"
-              >
-                <CheckCircle className="h-4 w-4" />
-                Mark as Paid
-              </Button>
-            )}
+              {assignment.status === "completed" && (
+                <Button size="sm" onClick={handleMarkAsPaid} disabled={loading}>
+                  <CheckCircle className="h-3.5 w-3.5" /> Mark paid
+                </Button>
+              )}
+            </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+        {error && (
+          <Alert variant="destructive" className="mt-4">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </article>
 
       {/* Time Entry Modal */}
       <Dialog open={showTimeModal} onOpenChange={setShowTimeModal}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="lg-scroll max-h-[92vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              Time Tracking - {assignment.event?.title || assignment.eventTitle}
-            </DialogTitle>
+            <DialogTitle className="text-xl">Log time · {title}</DialogTitle>
           </DialogHeader>
           <TimeTrackingForm
-            assignment={assignment}
+            assignment={{ ...assignment, eventTitle: title }}
             onTimeUpdate={handleTimeSubmit}
             onClose={() => setShowTimeModal(false)}
           />
@@ -362,70 +232,28 @@ export default function AssignmentTimeCard({
       <Dialog open={showDetailsModal} onOpenChange={setShowDetailsModal}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Assignment Details</DialogTitle>
+            <DialogTitle className="text-xl">Assignment details</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium text-gray-600">
-                  Event
-                </label>
-                <p className="text-gray-900">
-                  {assignment.event?.title || assignment.eventTitle}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-600">
-                  Client
-                </label>
-                <p className="text-gray-900">
-                  {assignment.event?.client || assignment.client}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-600">
-                  Date
-                </label>
-                <p className="text-gray-900">
-                  {formatDate(
-                    assignment.event?.eventDate || assignment.eventDate
-                  )}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-600">
-                  Location
-                </label>
-                <p className="text-gray-900">
-                  {assignment.event?.location || assignment.location}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-600">
-                  Team Leader
-                </label>
-                <p className="text-gray-900">
-                  {assignment.teamLeader?.name || "Unknown"}
-                </p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-600">
-                  Staff Count
-                </label>
-                <p className="text-gray-900">
-                  {assignment.staffAssigned || assignment.staffCount || 0}
-                </p>
-              </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {[
+                ["Event", title],
+                ["Client", ev.client || assignment.client],
+                ["Date", eventDate ? formatDate(eventDate) : "—"],
+                ["Location", ev.location || assignment.location],
+                ["Team leader", assignment.teamLeader?.name || "Unknown"],
+                ["Staff", assignment.staffAssigned || assignment.staffCount || 0],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-2xl bg-surface px-3.5 py-2.5">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+                  <p className="mt-1 truncate font-medium">{value || "—"}</p>
+                </div>
+              ))}
             </div>
-
             {assignment.adminNotes && (
-              <div>
-                <label className="text-sm font-medium text-gray-600">
-                  Admin Notes
-                </label>
-                <p className="text-gray-900 bg-gray-50 p-3 rounded-lg">
-                  {assignment.adminNotes}
-                </p>
+              <div className="rounded-2xl border border-border px-3.5 py-2.5">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Notes</p>
+                <p className="mt-1 text-sm">{assignment.adminNotes}</p>
               </div>
             )}
           </div>

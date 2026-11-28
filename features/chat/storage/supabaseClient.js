@@ -1,15 +1,5 @@
-import { createClient } from '@supabase/supabase-js'
+import { getSupabaseClient } from '@/lib/supabase'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-
-const createSafeSupabaseClient = () => {
-  if (!supabaseUrl || !supabaseAnonKey) {
-    return null
-  }
-
-  return createClient(supabaseUrl, supabaseAnonKey)
-}
-
-export const chatSupabase = createSafeSupabaseClient()
-
+// Chat uses the app's shared signed-in client, so row-level security knows who
+// is chatting and in which business.
+export const chatSupabase = typeof window !== 'undefined' ? getSupabaseClient() : null

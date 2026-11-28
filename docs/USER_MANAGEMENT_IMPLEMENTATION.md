@@ -50,7 +50,7 @@ Enhanced the Financify platform with a comprehensive user management system that
 **Improvements:**
 - Added password validation logic
 - Check for user active status
-- Support for both demo accounts (any password) and new team leaders (password required)
+- Every account, demo or new, requires its real password (bcrypt, checked in the database)
 - Better error messages
 - Enhanced security checks
 
@@ -316,7 +316,7 @@ Enhanced the Financify platform with a comprehensive user management system that
 1. **Passwords in Plain Text**: Not hashed (demo purposes)
 2. **No Password Reset**: Users cannot reset forgotten passwords
 3. **No Email Notifications**: No automated emails on account creation
-4. **Demo Accounts**: Accept any password for backward compatibility
+4. **Demo Accounts**: Use their real password like every other account
 5. **No Session Timeout**: Users stay logged in indefinitely
 6. **No Edit User UI**: Infrastructure ready but UI not implemented
 

@@ -43,7 +43,7 @@ The Finance Tracker now includes comprehensive time tracking functionality that 
 
 ### **For Admins:**
 
-1. **Login** with admin account (`admin@company.com`)
+1. **Login** with admin account (`admin@financify.com`)
 2. **Go to "Assignments & Wages"** tab
 3. **View Time Tracking Column**: Shows entry/exit times for each assignment
 4. **Monitor Completion**: See which assignments have time tracked
