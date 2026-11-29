@@ -24,6 +24,15 @@ describe('configured()', () => {
   })
 })
 
+describe('isAutomatedTestEvent()', () => {
+  it('recognizes disposable TEST-AUTO events and leaves real titles alone', () => {
+    expect(mod.isAutomatedTestEvent({ title: 'TEST-AUTO event 1795852648242' })).toBe(true)
+    expect(mod.isAutomatedTestEvent({ title: 'test-auto_today notice' })).toBe(true)
+    expect(mod.isAutomatedTestEvent({ title: 'Client event: TEST-AUTO' })).toBe(false)
+    expect(mod.isAutomatedTestEvent({ title: 'Wedding reception' })).toBe(false)
+  })
+})
+
 describe('OAuth state signing', () => {
   it('round-trips a payload', () => {
     const s = mod.makeState({ uid: 'u-1' })
