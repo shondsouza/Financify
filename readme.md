@@ -1,7 +1,7 @@
 # Financify - Smart Finance & Workforce Tracker
 
 <div align="center">
-  <img width="1920" height="1200" alt="image" src="https://github.com/user-attachments/assets/9a92cb16-3f80-4604-b8fc-e8fb6f4a41f9" />
+  <img width="1920" height="1124" alt="Screenshot From 2026-11-30 10-15-51" src="https://github.com/user-attachments/assets/316590f9-582e-4a63-bcd5-4ad40c11dc7e" />
 </div>
 
 <h1 align="center">
